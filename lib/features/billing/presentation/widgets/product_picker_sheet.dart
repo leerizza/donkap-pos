@@ -132,7 +132,7 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
   }
 
   Widget _tile(Product p, int inCart) {
-    final outOfStock = p.stock <= 0;
+    final outOfStock = p.isOutOfStock;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: () => context.read<BillingBloc>().add(AddProductToCartEvent(p)),
@@ -155,7 +155,12 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
                             fontWeight: FontWeight.w700,
                             color: AppColors.primaryDark)),
                     const SizedBox(width: 8),
-                    Text(outOfStock ? 'Stok habis' : 'Stok ${p.stock}',
+                    Text(
+                        !p.trackStock
+                            ? 'Stok tidak dihitung'
+                            : outOfStock
+                                ? 'Stok habis'
+                                : 'Stok ${p.stock}',
                         style: TextStyle(
                             fontSize: 12,
                             color: outOfStock

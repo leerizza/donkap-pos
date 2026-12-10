@@ -5,29 +5,19 @@ description: Build release APK and install to connected Android device for donka
 
 ## Steps
 
-1. Check connected devices:
+1. `adb devices` — confirm the phone is listed as `device`.
+2. If Hive models changed: `dart run build_runner build --delete-conflicting-outputs`
+3. `flutter analyze` and `flutter test`
+4. Build (release signing is required; the build fails without `android/key.properties`):
 ```bash
-flutter devices
+flutter build apk --release --target-platform android-arm   # J2 Prime (32-bit ARM)
 ```
-
-2. Run build_runner if any Hive models changed (check git diff for `@HiveType`):
+5. Install keeping data (`flutter install` refuses Android 6):
 ```bash
-dart run build_runner build --delete-conflicting-outputs
+adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
-
-3. Build release APK:
-```bash
-flutter build apk --release
-```
-
-4. Install to the Android device (use the device ID from step 1):
-```bash
-flutter install -d <device-id> --release
-```
-
-Output APK path: `build/app/outputs/flutter-apk/app-release.apk`
 
 ## Notes
-- If build fails with Hive adapter errors, always run build_runner first
-- Connected device must have USB debugging enabled
-- `flutter analyze` before building to catch errors early
+- Never uninstall the app on a merchant/test phone without asking: it deletes all Hive data.
+- A debug-signed APK cannot install over the release-signed app (signature mismatch).
+- Check crashes with `adb logcat -d | grep " I flutter"`.

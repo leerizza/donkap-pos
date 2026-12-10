@@ -7,6 +7,7 @@ import '../../../purchase/presentation/bloc/purchase_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_formatters.dart';
+import '../../../../core/service_locator.dart';
 import '../../../../core/utils/backup_service.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../debt/presentation/bloc/debt_bloc.dart';
@@ -24,7 +25,7 @@ class MorePage extends StatefulWidget {
 }
 
 class _MorePageState extends State<MorePage> {
-  final _backup = BackupService();
+  final _backup = sl<BackupService>();
   bool _backingUp = false;
   bool _restoring = false;
 
@@ -41,7 +42,8 @@ class _MorePageState extends State<MorePage> {
     final ok = await showConfirmDialog(context,
         title: 'Pulihkan data?',
         message:
-            'Semua data di HP ini (produk, transaksi, kasbon, info toko) akan diganti dengan isi file backup.',
+            'Semua data di HP ini (produk, transaksi, kasbon, info toko) akan diganti dengan isi file backup. '
+            'File diperiksa dulu; jika rusak, data di HP tidak diubah. Salinan data saat ini disimpan otomatis.',
         confirmLabel: 'Pilih file',
         destructive: true);
     if (!ok) return;
@@ -207,7 +209,7 @@ class _MorePageState extends State<MorePage> {
               icon: Icons.cloud_upload_rounded,
               tone: Tone.success,
               title: 'Backup data',
-              subtitle: 'Simpan semua data ke 1 file',
+              subtitle: 'File tidak dienkripsi. Simpan di tempat aman.',
               trailing: _backingUp ? const _Spinner() : null,
               onTap: _backingUp ? null : _export,
             ),

@@ -230,7 +230,7 @@ class _SummaryView extends StatelessWidget {
               icon: Icons.payments_rounded,
             ),
             StatTile(
-              label: 'Laba kotor',
+              label: unknownCost > 0 ? 'Perkiraan laba kotor' : 'Laba kotor',
               value: AppFormatters.rupiah(profit),
               icon: Icons.trending_up_rounded,
               tone: profit >= 0 ? Tone.success : Tone.danger,
@@ -257,7 +257,8 @@ class _SummaryView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        _NetProfitCard(grossProfit: profit, period: period),
+        _NetProfitCard(
+            grossProfit: profit, period: period, estimate: unknownCost > 0),
         if (unknownCost > 0) ...[
           const SizedBox(height: 10),
           const InfoBanner(
@@ -282,7 +283,13 @@ class _NetProfitCard extends StatelessWidget {
   final double grossProfit;
   final _Period period;
 
-  const _NetProfitCard({required this.grossProfit, required this.period});
+  /// Some sales lack harga modal, so the figure is not final.
+  final bool estimate;
+
+  const _NetProfitCard(
+      {required this.grossProfit,
+      required this.period,
+      required this.estimate});
 
   @override
   Widget build(BuildContext context) {
@@ -301,9 +308,9 @@ class _NetProfitCard extends StatelessWidget {
             IconBox(Icons.savings_rounded,
                 tone: positive ? Tone.success : Tone.danger, size: 38),
             const SizedBox(width: 12),
-            const Expanded(
-              child: Text('Laba bersih',
-                  style: TextStyle(
+            Expanded(
+              child: Text(estimate ? 'Perkiraan laba bersih' : 'Laba bersih',
+                  style: const TextStyle(
                       fontWeight: FontWeight.w700, color: AppColors.body)),
             ),
             Text(AppFormatters.rupiah(net),

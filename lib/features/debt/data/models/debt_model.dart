@@ -61,6 +61,8 @@ class DebtModel extends Debt {
   final String transactionId;
   @HiveField(7)
   final List<DebtPaymentModel> paymentModels;
+  @HiveField(8)
+  final int? cancelledAtMs;
 
   DebtModel({
     required this.id,
@@ -71,6 +73,7 @@ class DebtModel extends Debt {
     required this.createdAtMs,
     this.transactionId = '',
     this.paymentModels = const [],
+    this.cancelledAtMs,
   }) : super(
           id: id,
           customerName: customerName,
@@ -80,6 +83,9 @@ class DebtModel extends Debt {
           createdAt: DateTime.fromMillisecondsSinceEpoch(createdAtMs),
           transactionId: transactionId,
           payments: paymentModels,
+          cancelledAt: cancelledAtMs == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(cancelledAtMs),
         );
 
   factory DebtModel.fromEntity(Debt d) => DebtModel(
@@ -91,5 +97,6 @@ class DebtModel extends Debt {
         createdAtMs: d.createdAt.millisecondsSinceEpoch,
         transactionId: d.transactionId,
         paymentModels: d.payments.map(DebtPaymentModel.fromEntity).toList(),
+        cancelledAtMs: d.cancelledAt?.millisecondsSinceEpoch,
       );
 }

@@ -10,6 +10,10 @@ class TransactionItem extends Equatable {
   /// Harga modal per unit at the moment of sale; 0 when unknown.
   final double costPrice;
 
+  /// Whether this sale deducted stock. Null for sales recorded before
+  /// stock tracking existed (they deducted with a floor of 0).
+  final bool? stockDeducted;
+
   const TransactionItem({
     required this.productId,
     required this.productName,
@@ -17,11 +21,19 @@ class TransactionItem extends Equatable {
     required this.quantity,
     required this.total,
     this.costPrice = 0,
+    this.stockDeducted,
   });
 
   double get totalCost => costPrice * quantity;
 
   @override
-  List<Object> get props =>
-      [productId, productName, price, quantity, total, costPrice];
+  List<Object?> get props => [
+        productId,
+        productName,
+        price,
+        quantity,
+        total,
+        costPrice,
+        stockDeducted
+      ];
 }

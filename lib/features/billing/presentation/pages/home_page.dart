@@ -8,7 +8,6 @@ import 'package:vibration/vibration.dart';
 import '../../../../config/routes/app_shell.dart';
 import '../../../../core/data/hive_database.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/app_constants.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/utils/backup_service.dart';
 import '../../../../core/widgets/app_widgets.dart';
@@ -390,9 +389,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     return BlocBuilder<ProductBloc, ProductState>(
       builder: (context, state) {
-        final low = state.products
-            .where((p) => p.stock <= AppConstants.lowStockThreshold)
-            .length;
+        final low = state.products.where((p) => p.isLowStock).length;
         if (low == 0) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

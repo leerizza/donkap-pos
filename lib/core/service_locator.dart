@@ -33,6 +33,17 @@ import '../../features/purchase/domain/repositories/purchase_repository.dart';
 import '../../features/purchase/domain/usecases/purchase_usecases.dart';
 import '../../features/purchase/presentation/bloc/purchase_bloc.dart';
 
+import '../../features/billing/data/repositories/checkout_repository_impl.dart';
+import '../../features/billing/domain/repositories/checkout_repository.dart';
+import '../../features/billing/domain/usecases/complete_checkout.dart';
+import '../../features/billing/presentation/bloc/checkout_bloc.dart';
+import '../../features/transaction/data/repositories/void_sale_repository_impl.dart';
+import '../../features/transaction/domain/repositories/void_sale_repository.dart';
+import '../../features/transaction/domain/usecases/void_sale.dart';
+import '../../features/transaction/presentation/bloc/void_sale_bloc.dart';
+import 'data/operation_journal.dart';
+import 'utils/backup_service.dart';
+
 final sl = GetIt.instance;
 
 Future<void> init() async {
@@ -90,15 +101,11 @@ Future<void> init() async {
   // Features - Transaction
   sl.registerFactory(
     () => TransactionBloc(
-      saveTransactionUseCase: sl(),
       getTransactionsUseCase: sl(),
-      deleteTransactionUseCase: sl(),
     ),
   );
 
-  sl.registerLazySingleton(() => SaveTransactionUseCase(sl()));
   sl.registerLazySingleton(() => GetTransactionsUseCase(sl()));
-  sl.registerLazySingleton(() => DeleteTransactionUseCase(sl()));
 
   sl.registerLazySingleton<TransactionRepository>(
     () => TransactionRepositoryImpl(),
@@ -139,7 +146,8 @@ Future<void> init() async {
       () => PurchaseBloc(getPurchasesUseCase: sl(), savePurchaseUseCase: sl()));
   sl.registerLazySingleton(() => GetPurchasesUseCase(sl()));
   sl.registerLazySingleton(() => SavePurchaseUseCase(sl()));
-  sl.registerLazySingleton<PurchaseRepository>(() => PurchaseRepositoryImpl());
+  sl.registerLazySingleton<PurchaseRepository>(
+      () => PurchaseRepositoryImpl(sl()));
 
   // Features - Pengeluaran
   sl.registerFactory(() => ExpenseBloc(
@@ -150,4 +158,16 @@ Future<void> init() async {
   sl.registerLazySingleton(() => SaveExpenseUseCase(sl()));
   sl.registerLazySingleton(() => DeleteExpenseUseCase(sl()));
   sl.registerLazySingleton<ExpenseRepository>(() => ExpenseRepositoryImpl());
+
+  // Multi-box operations (sale, void, purchase) — one journal for the app.
+  sl.registerLazySingleton(() => OperationJournal());
+  sl.registerLazySingleton(() => BackupService(journal: sl()));
+  sl.registerFactory(() => CheckoutBloc(completeCheckout: sl()));
+  sl.registerLazySingleton(() => CompleteCheckoutUseCase(sl()));
+  sl.registerLazySingleton<CheckoutRepository>(
+      () => CheckoutRepositoryImpl(sl()));
+  sl.registerFactory(() => VoidSaleBloc(voidSale: sl()));
+  sl.registerLazySingleton(() => VoidSaleUseCase(sl()));
+  sl.registerLazySingleton<VoidSaleRepository>(
+      () => VoidSaleRepositoryImpl(sl()));
 }

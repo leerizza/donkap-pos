@@ -85,6 +85,19 @@ class DebtCustomerPage extends StatelessWidget {
                   amountColor: AppColors.success,
                 ),
               ),
+            if (d.isCancelled)
+              (
+                at: d.cancelledAt!,
+                row: _EventRow(
+                  icon: Icons.block_rounded,
+                  tone: Tone.neutral,
+                  title: 'Transaksi dibatalkan, sisa kasbon dihapus',
+                  when: d.cancelledAt!,
+                  amount:
+                      '-${AppFormatters.rupiah((d.amount - d.paid).clamp(0, double.infinity))}',
+                  amountColor: AppColors.muted,
+                ),
+              ),
           ],
         ]..sort((a, b) => b.at.compareTo(a.at));
 
@@ -136,7 +149,9 @@ class DebtCustomerPage extends StatelessWidget {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(999),
                       child: LinearProgressIndicator(
-                        value: c.total == 0 ? 1 : (c.total - c.remaining) / c.total,
+                        value: c.total == 0
+                            ? 1
+                            : (c.total - c.remaining) / c.total,
                         minHeight: 8,
                         color: AppColors.success,
                         backgroundColor: AppColors.dangerSoft,
@@ -233,7 +248,8 @@ class _EventRow extends StatelessWidget {
             ),
           ),
           Text(amount,
-              style: TextStyle(fontWeight: FontWeight.w800, color: amountColor)),
+              style:
+                  TextStyle(fontWeight: FontWeight.w800, color: amountColor)),
         ]),
       ),
     );

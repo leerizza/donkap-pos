@@ -4,5 +4,8 @@ import '../entities/purchase.dart';
 
 abstract class PurchaseRepository {
   Future<Either<Failure, List<Purchase>>> getPurchases();
-  Future<Either<Failure, void>> savePurchase(Purchase purchase);
+
+  /// Records the purchase and adds its quantities to stock in one journaled
+  /// operation. Submitting the same purchase id again changes nothing.
+  Future<Either<Failure, void>> commitPurchase(Purchase purchase);
 }

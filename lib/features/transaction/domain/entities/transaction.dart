@@ -32,6 +32,9 @@ class Transaction extends Equatable {
   /// Customer name for kasbon (pay-later) sales.
   final String customerName;
 
+  /// Money returned to the customer when the sale was cancelled.
+  final double refundAmount;
+
   const Transaction({
     required this.id,
     required this.invoiceNumber,
@@ -44,6 +47,7 @@ class Transaction extends Equatable {
     this.voidedAt,
     this.voidReason = '',
     this.customerName = '',
+    this.refundAmount = 0,
   });
 
   bool get isVoided => voidedAt != null;
@@ -63,7 +67,8 @@ class Transaction extends Equatable {
   /// True when some item was sold without a known harga modal.
   bool get hasUnknownCost => items.any((i) => i.costPrice <= 0);
 
-  Transaction copyWith({DateTime? voidedAt, String? voidReason}) {
+  Transaction copyWith(
+      {DateTime? voidedAt, String? voidReason, double? refundAmount}) {
     return Transaction(
       id: id,
       invoiceNumber: invoiceNumber,
@@ -76,6 +81,7 @@ class Transaction extends Equatable {
       voidedAt: voidedAt ?? this.voidedAt,
       voidReason: voidReason ?? this.voidReason,
       customerName: customerName,
+      refundAmount: refundAmount ?? this.refundAmount,
     );
   }
 
@@ -92,5 +98,6 @@ class Transaction extends Equatable {
         voidedAt,
         voidReason,
         customerName,
+        refundAmount,
       ];
 }

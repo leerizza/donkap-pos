@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/app_constants.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../domain/entities/product.dart';
@@ -50,7 +49,8 @@ class _ProductListPageState extends State<ProductListPage> {
     } else {
       final add = await showConfirmDialog(context,
           title: 'Barcode belum terdaftar',
-          message: 'Barcode $barcode belum ada di daftar produk. Tambah sekarang?',
+          message:
+              'Barcode $barcode belum ada di daftar produk. Tambah sekarang?',
           confirmLabel: 'Tambah');
       if (add && mounted) context.push('/products/add', extra: barcode);
     }
@@ -187,14 +187,14 @@ class _ProductListPageState extends State<ProductListPage> {
           const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: context.select<ProductBloc, bool>(
-              (b) => b.state.products.isNotEmpty)
-          ? FloatingActionButton.extended(
-              onPressed: () => context.push('/products/add'),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Produk'),
-            )
-          : null,
+      floatingActionButton:
+          context.select<ProductBloc, bool>((b) => b.state.products.isNotEmpty)
+              ? FloatingActionButton.extended(
+                  onPressed: () => context.push('/products/add'),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Produk'),
+                )
+              : null,
       body: BlocConsumer<ProductBloc, ProductState>(
         listenWhen: (p, c) => c.message != null && c.message != p.message,
         listener: (context, state) {
@@ -224,9 +224,7 @@ class _ProductListPageState extends State<ProductListPage> {
             );
           }
 
-          final lowCount = products
-              .where((p) => p.stock <= AppConstants.lowStockThreshold)
-              .length;
+          final lowCount = products.where((p) => p.isLowStock).length;
           final categories = products
               .map((p) => p.category)
               .where((c) => c.isNotEmpty)
@@ -235,7 +233,7 @@ class _ProductListPageState extends State<ProductListPage> {
             ..sort();
           final q = _query.toLowerCase();
           final filtered = products.where((p) {
-            if (_lowOnly && p.stock > AppConstants.lowStockThreshold) {
+            if (_lowOnly && !p.isLowStock) {
               return false;
             }
             if (_category != null && p.category != _category) return false;
@@ -348,11 +346,13 @@ class _ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = product;
-    final (stockLabel, stockTone) = p.stock <= 0
-        ? ('Habis', Tone.danger)
-        : p.stock <= AppConstants.lowStockThreshold
-            ? ('Sisa ${p.stock}', Tone.warning)
-            : ('Stok ${p.stock}', Tone.success);
+    final (stockLabel, stockTone) = !p.trackStock
+        ? ('Stok tidak dihitung', Tone.neutral)
+        : p.stock <= 0
+            ? ('Habis', Tone.danger)
+            : p.isLowStock
+                ? ('Sisa ${p.stock}', Tone.warning)
+                : ('Stok ${p.stock}', Tone.success);
     final initials = p.name.trim().isEmpty
         ? '?'
         : p.name.trim().split(RegExp(r'\s+')).take(2).map((w) => w[0]).join();
@@ -372,8 +372,7 @@ class _ProductCard extends StatelessWidget {
             ),
             child: Text(initials.toUpperCase(),
                 style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primaryDark)),
+                    fontWeight: FontWeight.w800, color: AppColors.primaryDark)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -396,8 +395,7 @@ class _ProductCard extends StatelessWidget {
                     if (p.hasCost) ...[
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text(
-                            'untung ${AppFormatters.rupiah(p.margin)}',
+                        child: Text('untung ${AppFormatters.rupiah(p.margin)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

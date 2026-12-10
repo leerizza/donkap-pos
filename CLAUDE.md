@@ -35,12 +35,17 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 ### Code
 - No comments unless the WHY is non-obvious
 - No error handling for impossible scenarios
-- No `stock < 0` — always clamp: `(stock - qty).clamp(0, maxInt)`
+- Stock: never clamp to hide an invalid deduction. Tracked products (`Product.trackStock`) reject overselling via `StockRules.sellProblem`; untracked products are not checked or deducted. (Replaces the old "always clamp" rule — clamping silently hid oversells.)
+- Sales, voids and purchases go through the journaled repositories (`CheckoutRepository.commitSale`, `VoidSaleRepository.voidSale`, `PurchaseRepository.commitPurchase`). Never write stock/transactions/kasbon for these flows from widgets or by dispatching several bloc events; show success only after the repository returns. See docs/TRANSACTION_INTEGRITY.md
+- Any new operation touching more than one box: compute absolute final values, then `OperationJournal.commit` inside `journal.run`
+- Never delete sales or kasbon payment history; cancel with `voidedAt` / `cancelledAt`
 - Currency display: `AppFormatters.rupiah(x)` (id_ID, no decimals) — never `toStringAsFixed(2)` for display
 - Money input fields: `ThousandsInputFormatter()` + `AppFormatters.parseMoney(text)` (user types 50.000)
 - UI text is Bahasa Indonesia. Use `AppColors`/`app_widgets.dart` components — no ad-hoc `Colors.red`, hex colors, or one-off cards
 - Design for a 360×640dp screen (Galaxy J2 Prime): scrollable pages, primary action in `BottomActionBar`
-- Changing stock from sales/voids: `applyStockDelta(context, {id: delta})` (silent `UpdateProduct`); never rebuild a `Product(...)` by hand — use `product.copyWith(...)` so `costPrice` isn't lost
+- Never rebuild a `Product(...)` by hand — use `product.copyWith(...)` so cost, grosir and tracking fields aren't lost
+- Typed boxes by name: `HiveDatabase.boxByName(name)` (plain `Hive.box(name)` throws on typed boxes)
+- Money: whole rupiah; round percent results with `roundToDouble()`; see docs/DATA_MIGRATION.md before changing money storage
 - Hive boxes return `List<XModel>` at runtime: don't use `firstWhere(orElse: () => entity)` on them (TypeError → grey screen in release); use `.where(...).firstOrNull ?? fallback`
 - Cart prices: use `CartItem.unitPrice` (applies harga grosir via `Product.unitPriceFor(qty)`), never `product.price`
 - Low-stock threshold: `AppConstants.lowStockThreshold` (= 5) — never hardcode the literal
@@ -61,7 +66,9 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 
 Next available typeId: **10**
 
-New fields on existing models: append a new `@HiveField(n, defaultValue: …)` (never renumber) and add it to `BackupService` export/restore.
+New fields on existing models: append a new `@HiveField(n, …)` (never renumber), nullable or with `defaultValue`, add it to `BackupCodec` encode/decode (bump `BackupCodec.version`, keep older versions readable) and document it in docs/DATA_MIGRATION.md.
+
+Box `operation_journal` (untyped) holds in-flight multi-box operations; `main.dart` recovers it at start-up after `recoverInterruptedRestore()` and before `StockTrackingMigration`.
 
 ### After adding/changing Hive models
 ```bash
@@ -99,11 +106,11 @@ Full-screen (root navigator, no bottom bar):
 - `/expenses` → ExpensePage
 - `/stock-opname`, `/shop`, `/printer`
 
-### TransactionBloc save flow
-After `SaveTransactionEvent` succeeds, bloc dispatches `LoadTransactionsEvent` to keep `TransactionLoaded` state alive for `SalesReportPage`.
+### After journaled operations
+TransactionBloc only loads. After a successful sale/void/purchase the page reloads `ProductBloc`, `TransactionBloc` and (kasbon) `DebtBloc`. `CheckoutBloc` and `VoidSaleBloc` are provided per route in `app_routes.dart`.
 
 ### Release signing
-Release builds are signed with `~/.donkap-keys/donkap-pos-release.jks` via `android/key.properties` (both gitignored). Losing the keystore means future APKs cannot update installed apps — keep a backup. Without `key.properties`, release falls back to debug signing.
+Release builds are signed with `~/.donkap-keys/donkap-pos-release.jks` via `android/key.properties` (both gitignored; `DONKAP_KEY_PROPERTIES` may point elsewhere). Losing the keystore means future APKs cannot update installed apps — keep a backup. A release build **fails** without complete signing; `DONKAP_ALLOW_DEBUG_SIGNED_RELEASE=1` exists only for local, never-distributed tests. Checklist: docs/RELEASE_CHECKLIST.md
 
 ## Build & Deploy
 ```bash

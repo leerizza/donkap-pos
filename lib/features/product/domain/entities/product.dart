@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/utils/app_constants.dart';
+
 class Product extends Equatable {
   final String id;
   final String name;
@@ -21,6 +23,10 @@ class Product extends Equatable {
   final String packName;
   final int packSize;
 
+  /// When false the product is sold without counting stock (stock is not
+  /// checked or deducted). See docs/DATA_MIGRATION.md for legacy products.
+  final bool trackStock;
+
   const Product({
     required this.id,
     required this.name,
@@ -33,6 +39,7 @@ class Product extends Equatable {
     this.wholesalePrice = 0,
     this.packName = '',
     this.packSize = 0,
+    this.trackStock = true,
   });
 
   bool get hasWholesale => wholesaleMinQty > 1 && wholesalePrice > 0;
@@ -43,6 +50,8 @@ class Product extends Equatable {
       hasWholesale && qty >= wholesaleMinQty ? wholesalePrice : price;
 
   bool get hasCost => costPrice > 0;
+  bool get isOutOfStock => trackStock && stock <= 0;
+  bool get isLowStock => trackStock && stock <= AppConstants.lowStockThreshold;
   double get margin => price - costPrice;
   double get marginPercent => price > 0 ? margin / price * 100 : 0;
 
@@ -57,6 +66,7 @@ class Product extends Equatable {
     double? wholesalePrice,
     String? packName,
     int? packSize,
+    bool? trackStock,
   }) {
     return Product(
       id: id,
@@ -70,6 +80,7 @@ class Product extends Equatable {
       wholesalePrice: wholesalePrice ?? this.wholesalePrice,
       packName: packName ?? this.packName,
       packSize: packSize ?? this.packSize,
+      trackStock: trackStock ?? this.trackStock,
     );
   }
 
@@ -86,5 +97,6 @@ class Product extends Equatable {
         wholesalePrice,
         packName,
         packSize,
+        trackStock,
       ];
 }

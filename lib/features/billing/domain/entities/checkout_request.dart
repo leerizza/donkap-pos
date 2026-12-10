@@ -1,0 +1,63 @@
+import 'package:equatable/equatable.dart';
+
+import '../../../transaction/domain/entities/transaction.dart';
+
+class CheckoutLine extends Equatable {
+  final String productId;
+  final String productName;
+  final int quantity;
+  final double unitPrice;
+
+  const CheckoutLine({
+    required this.productId,
+    required this.productName,
+    required this.quantity,
+    required this.unitPrice,
+  });
+
+  double get total => unitPrice * quantity;
+
+  @override
+  List<Object?> get props => [productId, productName, quantity, unitPrice];
+}
+
+/// Everything needed to record one sale. [operationId] is created once per
+/// checkout screen and becomes the transaction id, so submitting the same
+/// request twice records the sale once.
+class CheckoutRequest extends Equatable {
+  final String operationId;
+  final List<CheckoutLine> lines;
+  final double discountAmount;
+  final PaymentMethod paymentMethod;
+  final double cashReceived;
+  final String customerName;
+  final String customerPhone;
+  final DateTime createdAt;
+
+  const CheckoutRequest({
+    required this.operationId,
+    required this.lines,
+    required this.discountAmount,
+    required this.paymentMethod,
+    this.cashReceived = 0,
+    this.customerName = '',
+    this.customerPhone = '',
+    required this.createdAt,
+  });
+
+  double get subtotal => lines.fold(0.0, (s, l) => s + l.total);
+  double get total =>
+      (subtotal - discountAmount).clamp(0, double.infinity).toDouble();
+
+  @override
+  List<Object?> get props => [
+        operationId,
+        lines,
+        discountAmount,
+        paymentMethod,
+        cashReceived,
+        customerName,
+        customerPhone,
+        createdAt,
+      ];
+}

@@ -18,6 +18,11 @@ class SavePurchaseUseCase implements UseCase<void, Purchase> {
   SavePurchaseUseCase(this.repository);
 
   @override
-  Future<Either<Failure, void>> call(Purchase params) =>
-      repository.savePurchase(params);
+  Future<Either<Failure, void>> call(Purchase params) {
+    if (params.items.isEmpty || params.items.any((i) => i.quantity <= 0)) {
+      return Future.value(
+          const Left(ValidationFailure('Jumlah barang harus lebih dari 0.')));
+    }
+    return repository.commitPurchase(params);
+  }
 }
