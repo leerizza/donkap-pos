@@ -2,7 +2,7 @@
 
 ## Project Overview
 Flutter offline-first POS (Point of Sale) app for small-medium retail shops.
-Target platform: Android (primary). iOS secondary.
+Target platform: Android (primary, **min Android 6 / API 23**). iOS secondary.
 Package name: `billing_app`
 
 ## Architecture
@@ -92,7 +92,18 @@ flutter install -d <device-id> --release
 
 # List connected devices
 flutter devices
+
+# Android 6 device (e.g. Galaxy J2 Prime, 32-bit ARM): build ARM only, install via adb
+flutter build apk --release --target-platform android-arm
+adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
+
+### Android 6 (API 23) support
+Flutter 3.35+ defaults to minSdk 24; this project forces 23 because the shop device runs Android 6.
+- `android/app/build.gradle.kts`: `minSdk = "23".toInt()` — do NOT simplify to `minSdk = 23`; Flutter's migrator rewrites a plain literal below 24 back to `flutter.minSdkVersion` on build
+- `android/build.gradle.kts`: `subprojects { afterEvaluate { ... minSdk = 23 } }` forces every plugin down to 23
+- `flutter install` refuses API 23 devices — use `adb install -r`
+- Not officially supported by Flutter: after upgrading Flutter or adding a plugin, re-test on an Android 6 device (scanner, Bluetooth printer, checkout). If it breaks, fallback is pinning Flutter 3.32 (last version supporting API 21–23)
 
 ## Dependencies (key)
 - State: `flutter_bloc`
