@@ -198,60 +198,30 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   Widget _totalCard(BillingState billing) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.primaryDark],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Total bayar · ${billing.itemCount} barang',
-              style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
+              style: const TextStyle(fontSize: 13, color: AppColors.muted)),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(AppFormatters.rupiah(billing.totalAmount),
                 style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.ink,
                     fontSize: 32,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5)),
           ),
-          if (billing.discountAmount > 0) ...[
-            const SizedBox(height: 6),
-            Row(children: [
-              Text(AppFormatters.rupiah(billing.subtotal),
-                  style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      decoration: TextDecoration.lineThrough,
-                      decorationColor: Colors.white70)),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                    'Hemat ${AppFormatters.rupiah(billing.discountAmount)}',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700)),
-              ),
-            ]),
-          ],
+          if (billing.discountAmount > 0)
+            Text(
+                '${AppFormatters.rupiah(billing.subtotal)} − diskon ${AppFormatters.rupiah(billing.discountAmount)}',
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.success)),
         ],
       ),
     );
@@ -435,13 +405,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
       (PaymentMethod.transfer, Icons.account_balance_rounded),
       (PaymentMethod.kasbon, Icons.menu_book_rounded),
     ];
-    return GridView.count(
-      crossAxisCount: 2,
+    return GridView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 10,
-      childAspectRatio: 2.9,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        mainAxisExtent: 52,
+      ),
       children: [
         for (final (m, icon) in methods)
           _MethodTile(
@@ -465,7 +437,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             icon: Icons.info_outline_rounded,
             tone: Tone.info,
             message:
-                'Pastikan uang transfer sudah masuk ke rekening sebelum menyelesaikan.',
+                'Dicatat manual. Cek dulu uangnya sudah masuk ke rekening, baru selesaikan.',
           ),
         PaymentMethod.kasbon => _kasbonSection(),
       },
@@ -536,7 +508,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         : Icons.error_rounded,
                     color: diff >= 0 ? AppColors.success : AppColors.danger),
                 const SizedBox(width: 10),
-                Text(diff >= 0 ? 'Kembalian' : 'Kurang',
+                Text(diff >= 0 ? 'Kembalian' : 'Uang kurang',
                     style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -566,7 +538,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             icon: Icons.qr_code_2_rounded,
             tone: Tone.warning,
             message:
-                'Kode QRIS toko belum diatur. Atur di Lainnya → Info Toko agar QR muncul di sini.',
+                'Kode QRIS toko belum diatur (Lainnya > Info toko & QRIS). Pembayaran tetap bisa dicatat manual setelah dana masuk.',
           );
         }
         return AppCard(
@@ -591,8 +563,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   style: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
-              const Text('Pelanggan memasukkan nominal di aplikasinya',
+              const Text('Pelanggan memasukkan nominal di aplikasinya.',
                   style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              const SizedBox(height: 10),
+              const InfoBanner(
+                icon: Icons.info_outline_rounded,
+                tone: Tone.info,
+                message:
+                    'Dicatat manual. Aplikasi tidak memeriksa pembayaran QRIS; cek notifikasi dana masuk dulu.',
+              ),
             ],
           ),
         );

@@ -52,6 +52,7 @@ class ExpensePage extends StatelessWidget {
           floatingActionButton: state.expenses.isEmpty
               ? null
               : FloatingActionButton.extended(
+                  heroTag: null,
                   onPressed: () => showExpenseSheet(context),
                   icon: const Icon(Icons.add_rounded),
                   label: const Text('Catat'),
@@ -61,7 +62,7 @@ class ExpensePage extends StatelessWidget {
                   icon: Icons.account_balance_wallet_outlined,
                   title: 'Belum ada pengeluaran',
                   message:
-                      'Catat biaya toko seperti listrik, gaji, atau sewa supaya laba bersih di laporan akurat.',
+                      'Catat biaya toko seperti listrik, gaji, atau sewa supaya estimasi laba operasional di laporan akurat.',
                   action: FilledButton.icon(
                     onPressed: () => showExpenseSheet(context),
                     icon: const Icon(Icons.add_rounded),

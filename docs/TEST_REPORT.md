@@ -49,10 +49,27 @@ no real merchant data is touched.
 `test/unit/billing_bloc_test.dart` (+3): sold-out message, untracked beyond stock,
 percent discount rounded to whole rupiah.
 
+## Phase 2 additions (60 tests, all passing)
+
+`test/unit/report_summary_test.dart`
+- kasbon sale counts as sales but not cash; repayment counts as cash, not sales
+- voided sales and cancelled kasbon left out of sales, cash and outstanding
+- operating profit = gross profit − expenses; unknown cost marks the figure as estimate
+- sales outside the period ignored
+
+`test/screens/render_screens_test.dart` (5 runs: 320, 360, 390, 412dp and 360dp at 130%
+text): opens Kasir (empty and with a wholesale cart), Pembayaran, Produk, Tambah produk,
+Laporan, Kasbon, Kasbon pelanggan, Lainnya, Barang masuk, Detail transaksi, Stock
+opname, Pengeluaran with seeded data. Fails on any overflow or framework error. Found
+and fixed: stat tiles overflowing in Laporan, shared FAB Hero tag.
+
+Not covered by automated tests: HID scanner key handling, camera permission flow,
+scanner page manual entry (need a device or a fake camera).
+
 ## Not tested yet
 
 - Physical device run of this build (the phone was locked during this session).
-- Widget tests for checkout/void screens; responsive layout tests (Phase 2).
+- Interaction tests for checkout/void screens (layout is covered).
 - Receipt printer failure, license verification, Excel import, cash closing,
   weighted average cost, multi-unit (later phases).
 - Power-loss durability (cannot be simulated in unit tests; see TRANSACTION_INTEGRITY.md).

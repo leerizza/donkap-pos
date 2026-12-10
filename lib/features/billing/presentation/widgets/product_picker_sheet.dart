@@ -18,8 +18,29 @@ class ProductPickerSheet extends StatefulWidget {
 }
 
 class _ProductPickerSheetState extends State<ProductPickerSheet> {
+  final _search = TextEditingController();
   String _query = '';
   String? _category;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Enter on the field: an exact barcode goes straight into the cart, so a
+  /// damaged label can be typed in by hand.
+  void _submit(List<Product> products) {
+    final code = _query.trim();
+    if (code.isEmpty) return;
+    final match = products.where((p) => p.barcode == code).firstOrNull;
+    if (match == null) return;
+    context.read<BillingBloc>().add(AddProductToCartEvent(match));
+    _search.clear();
+    setState(() => _query = '');
+  }
+
+  static bool _looksLikeBarcode(String q) => RegExp(r'^\d{4,}$').hasMatch(q);
 
   @override
   Widget build(BuildContext context) {
@@ -72,10 +93,13 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TextField(
+                controller: _search,
                 autofocus: true,
+                textInputAction: TextInputAction.done,
                 onChanged: (v) => setState(() => _query = v),
+                onSubmitted: (_) => _submit(products),
                 decoration: const InputDecoration(
-                  hintText: 'Ketik nama produk…',
+                  hintText: 'Nama produk atau nomor barcode',
                   prefixIcon: Icon(Icons.search_rounded),
                 ),
               ),
@@ -99,10 +123,19 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
             const Divider(),
             Expanded(
               child: filtered.isEmpty
-                  ? const EmptyState(
+                  ? EmptyState(
                       icon: Icons.search_off_rounded,
                       title: 'Produk tidak ditemukan',
-                      message: 'Coba kata kunci lain atau tambah produk baru.',
+                      message: _looksLikeBarcode(_query.trim())
+                          ? 'Barcode ${_query.trim()} belum terdaftar.'
+                          : 'Coba kata kunci lain.',
+                      action: _looksLikeBarcode(_query.trim())
+                          ? OutlinedButton(
+                              onPressed: () =>
+                                  Navigator.pop(context, _query.trim()),
+                              child: const Text('Daftarkan produk baru'),
+                            )
+                          : null,
                     )
                   : ListView.separated(
                       controller: scrollController,

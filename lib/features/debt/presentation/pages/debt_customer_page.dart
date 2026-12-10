@@ -169,10 +169,12 @@ class DebtCustomerPage extends StatelessWidget {
                 const SizedBox(height: 12),
                 Row(children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: OutlinedButton(
                       onPressed: () => _remind(context, c),
-                      icon: const Icon(Icons.chat_rounded),
-                      label: const Text('Ingatkan'),
+                      style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8)),
+                      child:
+                          const Text('Ingatkan', maxLines: 1, softWrap: false),
                     ),
                   ),
                   const SizedBox(width: 10),

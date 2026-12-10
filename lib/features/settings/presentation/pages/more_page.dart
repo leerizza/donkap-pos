@@ -78,37 +78,14 @@ class _MorePageState extends State<MorePage> {
               final name = shop?.name.isNotEmpty == true
                   ? shop!.name
                   : 'Nama toko belum diisi';
-              final initials = (shop?.name ?? '')
-                  .trim()
-                  .split(RegExp(r'\s+'))
-                  .where((w) => w.isNotEmpty)
-                  .take(2)
-                  .map((w) => w[0].toUpperCase())
-                  .join();
               final address = [shop?.addressLine1, shop?.addressLine2]
                   .where((a) => a != null && a.isNotEmpty)
                   .join(', ');
               return AppCard(
                 onTap: () => context.push('/shop'),
                 child: Row(children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                          colors: [AppColors.primary, AppColors.primaryDark]),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    child: initials.isEmpty
-                        ? const Icon(Icons.storefront_rounded,
-                            color: Colors.white)
-                        : Text(initials,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800)),
-                  ),
+                  const Icon(Icons.storefront_rounded,
+                      size: 28, color: AppColors.body),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -177,7 +154,7 @@ class _MorePageState extends State<MorePage> {
               icon: Icons.account_balance_wallet_rounded,
               tone: Tone.danger,
               title: 'Pengeluaran',
-              subtitle: 'Listrik, gaji, sewa — untuk laba bersih',
+              subtitle: 'Listrik, gaji, sewa',
               onTap: () => context.push('/expenses'),
             ),
             MenuTile(

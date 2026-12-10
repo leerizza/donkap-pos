@@ -95,6 +95,12 @@ class CustomerDebt {
   double get total => debts.fold(0.0, (s, d) => s + d.amount);
   double get remaining => debts.fold(0.0, (s, d) => s + d.remaining);
   bool get isPaid => remaining <= 0;
+  DebtPayment? get lastPayment {
+    final all = debts.expand((d) => d.payments).toList();
+    if (all.isEmpty) return null;
+    return all.reduce((a, b) => a.paidAt.isAfter(b.paidAt) ? a : b);
+  }
+
   DateTime get lastActivity => debts
       .expand((d) => [d.createdAt, ...d.payments.map((p) => p.paidAt)])
       .reduce((a, b) => a.isAfter(b) ? a : b);

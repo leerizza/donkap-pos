@@ -21,9 +21,34 @@
 3. Money still stored as `double` (plan in DATA_MIGRATION.md).
 4. Unknown vs zero cost not yet distinguishable in data.
 5. No physical-device verification of this build yet.
-6. The "review untracked products" prompt after migration is stored but not shown yet.
+6. ~~The "review untracked products" prompt is not shown~~ — done in Phase 2 (Produk banner + filter).
 
-## Phases 2–5
-Not started. Phase 2 (UI/UX refinement) waits for review of Phase 1.
-Docs for later phases (FEATURE_GAP_ANALYSIS, DEVELOPMENT_ROADMAP, DESIGN_SYSTEM,
-COMMERCIAL_PLAN) will be written when those phases start, so they match the code.
+## Phase 2 — UI/UX refinement: implemented, awaiting review
+
+Before/after screenshots (360dp, rendered from real widgets): `docs/screenshots/phase2/`.
+Rules: `docs/DESIGN_SYSTEM.md`.
+
+| Item | Status | Where |
+|---|---|---|
+| Rounding via tokens | Done — `AppRadius` 10/14/20 → 6/8/12, pills removed | `core/theme/app_theme.dart` |
+| Font fallback bug | Fixed — theme text styles had no family; body text used the system font | `AppTheme.lightTheme` |
+| Prohibited styling | Removed — gradients (checkout total, Kasbon total, shop avatar), glass chip, pastel icon boxes, gold rank badge | checkout, debt list, more, home, report |
+| Kasir | Compact header; search + camera toggle in one row; flat cart rows with total, unit price, grosir price and hint; sticky Bayar bar | `home_page.dart` |
+| Scanner | Continuous camera scan with 1.8s duplicate guard; flash; permission-denied state with retry; manual barcode entry (Kasir search sheet and scanner page); unknown barcode → "Daftarkan"; **USB/Bluetooth HID scanner** input on Kasir | `home_page.dart`, `product_picker_sheet.dart`, `scanner_page.dart` |
+| Checkout | Flat large total; QRIS and transfer labelled "dicatat manual"; quick cash kept; loading/error states from Phase 1 | `checkout_page.dart` |
+| Produk | Two-line rows: name, price, category · barcode, stock state; "Stok tidak dihitung" filter; migration review banner | `product_list_page.dart` |
+| Laporan | Penjualan, Laba kotor, Pengeluaran, Estimasi laba operasional, transaksi, **Kas masuk** (tunai/QRIS/transfer + pelunasan kasbon), Kasbon belum dibayar. Kasbon sales are not cash; repayments are not sales; purchases are not expenses | `transaction/domain/report_summary.dart`, `sales_report_page.dart` |
+| Kasbon | Flat total; rows show nama, sisa, pembayaran terakhir | `debt_list_page.dart`, `CustomerDebt.lastPayment` |
+| Accessibility | 44–48dp targets in stepper/search/camera; tooltips on all icon-only buttons; layout test at 320/360/390/412dp + 130% text | `test/screens/render_screens_test.dart` |
+| Bug found by layout test | FABs on tab pages shared a Hero tag (assertion on navigation in debug) → `heroTag: null` | 4 pages |
+
+### Not done in Phase 2
+- Opening Android app settings from the permission message needs a new plugin; the
+  message tells the user the path instead.
+- Product form, stock opname, purchase and expense forms only got the shared token and
+  component changes, no layout rework.
+- Screens were verified on rendered widgets in tests; the device check of this build is
+  listed in TEST_REPORT.md.
+
+## Phases 3–5
+Not started. Waiting for review of Phase 2.

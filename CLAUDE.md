@@ -49,6 +49,8 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 - Hive boxes return `List<XModel>` at runtime: don't use `firstWhere(orElse: () => entity)` on them (TypeError → grey screen in release); use `.where(...).firstOrNull ?? fallback`
 - Cart prices: use `CartItem.unitPrice` (applies harga grosir via `Product.unitPriceFor(qty)`), never `product.price`
 - Low-stock threshold: `AppConstants.lowStockThreshold` (= 5) — never hardcode the literal
+- Visual rules: docs/DESIGN_SYSTEM.md — radius only via `AppRadius` (6/8/12), no gradients/glass/pastel icon boxes/nested cards; icon-only buttons need `tooltip`; tab-page FABs use `heroTag: null`
+- Laporan figures come from `ReportSummary.compute` (sales ≠ kas masuk; kasbon repayments are cash, not sales; barang masuk is not an expense)
 
 ### Hive TypeIds (DO NOT REUSE)
 | typeId | Class |
@@ -114,8 +116,11 @@ Release builds are signed with `~/.donkap-keys/donkap-pos-release.jks` via `andr
 
 ## Build & Deploy
 ```bash
-# Unit tests (pricing, discount, profit, kasbon allocation, expenses)
+# Tests (unit, integration, and layout at 320/360/390/412dp + 130% text)
 flutter test
+
+# Save screenshots of every main screen for review
+RENDER_SCREENS=build/screens flutter test test/screens
 
 # Generate Hive adapters (run after model changes)
 dart run build_runner build --delete-conflicting-outputs
