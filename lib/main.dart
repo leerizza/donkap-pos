@@ -1,19 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
 import 'config/routes/app_routes.dart';
 import 'core/data/hive_database.dart';
 import 'core/service_locator.dart' as di;
 import 'core/theme/app_theme.dart';
 import 'features/billing/presentation/bloc/billing_bloc.dart';
+import 'features/debt/presentation/bloc/debt_bloc.dart';
 import 'features/product/presentation/bloc/product_bloc.dart';
-import 'features/shop/presentation/bloc/shop_bloc.dart';
 import 'features/settings/presentation/bloc/printer_bloc.dart';
 import 'features/settings/presentation/bloc/printer_event.dart';
-import 'features/transaction/presentation/bloc/transaction_bloc.dart';
+import 'features/shop/presentation/bloc/shop_bloc.dart';
 import 'features/stock_opname/presentation/bloc/stock_adjustment_bloc.dart';
+import 'features/transaction/presentation/bloc/transaction_bloc.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  await initializeDateFormatting('id_ID');
   await HiveDatabase.init();
   await di.init();
   runApp(const MyApp());
@@ -27,24 +34,32 @@ class MyApp extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider<ProductBloc>(
-            create: (context) => di.sl<ProductBloc>()..add(LoadProducts())),
+            create: (_) => di.sl<ProductBloc>()..add(LoadProducts())),
         BlocProvider<ShopBloc>(
-            create: (context) => di.sl<ShopBloc>()..add(LoadShopEvent())),
+            create: (_) => di.sl<ShopBloc>()..add(LoadShopEvent())),
         BlocProvider<BillingBloc>(
-            create: (context) =>
-                BillingBloc(getProductByBarcodeUseCase: di.sl())),
+            create: (_) => BillingBloc(getProductByBarcodeUseCase: di.sl())),
         BlocProvider<PrinterBloc>(
-            create: (context) => di.sl<PrinterBloc>()..add(InitPrinterEvent())),
+            create: (_) => di.sl<PrinterBloc>()..add(InitPrinterEvent())),
         BlocProvider<TransactionBloc>(
-            create: (context) => di.sl<TransactionBloc>()),
+            create: (_) =>
+                di.sl<TransactionBloc>()..add(const LoadTransactionsEvent())),
         BlocProvider<StockAdjustmentBloc>(
-            create: (context) => di.sl<StockAdjustmentBloc>()),
+            create: (_) => di.sl<StockAdjustmentBloc>()),
+        BlocProvider<DebtBloc>(create: (_) => di.sl<DebtBloc>()..add(LoadDebts())),
       ],
       child: MaterialApp.router(
         title: 'Donkap POS',
         theme: AppTheme.lightTheme,
         routerConfig: router,
         debugShowCheckedModeBanner: false,
+        locale: const Locale('id', 'ID'),
+        supportedLocales: const [Locale('id', 'ID'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
       ),
     );
   }

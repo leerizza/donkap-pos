@@ -11,10 +11,27 @@ import '../../features/product/data/models/product_model.dart';
 import '../../features/shop/data/models/shop_model.dart';
 import '../../features/transaction/data/models/transaction_item_model.dart';
 import '../../features/transaction/data/models/transaction_model.dart';
+import '../../features/debt/data/models/debt_model.dart';
+import '../../features/stock_opname/data/models/stock_adjustment_model.dart';
 
 class BackupService {
-  static const int _version = 1;
+  static const int _version = 2;
   static const String _shopKey = 'shop_details';
+  static const String _lastBackupKey = 'last_backup_ms';
+  static const int reminderDays = 7;
+
+  static DateTime? get lastBackupAt {
+    final ms = HiveDatabase.settingsBox.get(_lastBackupKey) as int?;
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  /// True when there is sales data that has not been backed up recently.
+  static bool get isBackupDue {
+    if (HiveDatabase.transactionBox.isEmpty) return false;
+    final last = lastBackupAt;
+    return last == null ||
+        DateTime.now().difference(last).inDays >= reminderDays;
+  }
 
   Future<void> exportBackup() async {
     final json = const JsonEncoder.withIndent('  ').convert(_collectData());
@@ -22,10 +39,14 @@ class BackupService {
     final dateStr = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
     final file = File('${dir.path}/donkap_backup_$dateStr.json');
     await file.writeAsString(json);
-    await Share.shareXFiles(
+    final result = await Share.shareXFiles(
       [XFile(file.path, mimeType: 'application/json')],
       subject: 'Donkap POS Backup $dateStr',
     );
+    if (result.status != ShareResultStatus.dismissed) {
+      await HiveDatabase.settingsBox
+          .put(_lastBackupKey, DateTime.now().millisecondsSinceEpoch);
+    }
   }
 
   /// Returns 'ok' on success, or an error message string.
@@ -39,7 +60,10 @@ class BackupService {
     try {
       final content = await File(result.files.single.path!).readAsString();
       final data = jsonDecode(content) as Map<String, dynamic>;
-      if (data['version'] != _version) return 'Format backup tidak dikenal';
+      final version = data['version'];
+      if (version != 1 && version != _version) {
+        return 'Format backup tidak dikenal';
+      }
       await _restoreData(data);
       return 'ok';
     } catch (_) {
@@ -55,6 +79,8 @@ class BackupService {
               'barcode': p.barcode,
               'price': p.price,
               'stock': p.stock,
+              'category': p.category,
+              'costPrice': p.costPrice,
             })
         .toList();
 
@@ -78,6 +104,10 @@ class BackupService {
               'invoiceNumber': tx.invoiceNumberRaw,
               'paymentMethod': tx.paymentMethodRaw,
               'cashReceived': tx.cashReceivedRaw,
+              'discountAmount': tx.discountAmountRaw,
+              'voidedAtMs': tx.voidedAtMs,
+              'voidReason': tx.voidReasonRaw,
+              'customerName': tx.customerNameRaw,
               'items': tx.itemModels
                   .map((i) => {
                         'productId': i.productId,
@@ -85,8 +115,42 @@ class BackupService {
                         'price': i.price,
                         'quantity': i.quantity,
                         'total': i.total,
+                        'costPrice': i.costPrice,
                       })
                   .toList(),
+            })
+        .toList();
+
+    final debts = HiveDatabase.debtBox.values
+        .map((d) => {
+              'id': d.id,
+              'customerName': d.customerName,
+              'phone': d.phone,
+              'amount': d.amount,
+              'note': d.note,
+              'createdAtMs': d.createdAtMs,
+              'transactionId': d.transactionId,
+              'payments': d.paymentModels
+                  .map((p) => {
+                        'id': p.id,
+                        'amount': p.amount,
+                        'paidAtMs': p.paidAtMs,
+                        'note': p.note,
+                      })
+                  .toList(),
+            })
+        .toList();
+
+    final adjustments = HiveDatabase.stockAdjustmentBox.values
+        .map((a) => {
+              'id': a.id,
+              'productId': a.productId,
+              'productName': a.productName,
+              'previousStock': a.previousStock,
+              'newStock': a.newStock,
+              'reason': a.reasonRaw,
+              'note': a.note,
+              'createdAtMs': a.createdAtMs,
             })
         .toList();
 
@@ -96,21 +160,31 @@ class BackupService {
       'products': products,
       'shop': shop,
       'transactions': transactions,
+      'debts': debts,
+      'stockAdjustments': adjustments,
+      'invoiceCounter': HiveDatabase.settingsBox.get('invoice_counter'),
     };
   }
+
+  static double _d(dynamic v) => v == null ? 0 : (v as num).toDouble();
+  static double? _dn(dynamic v) => v == null ? null : (v as num).toDouble();
 
   Future<void> _restoreData(Map<String, dynamic> data) async {
     await HiveDatabase.productBox.clear();
     await HiveDatabase.shopBox.clear();
     await HiveDatabase.transactionBox.clear();
+    await HiveDatabase.debtBox.clear();
+    await HiveDatabase.stockAdjustmentBox.clear();
 
     for (final p in (data['products'] as List).cast<Map<String, dynamic>>()) {
       final model = ProductModel(
         id: p['id'],
         name: p['name'],
         barcode: p['barcode'] ?? '',
-        price: (p['price'] as num).toDouble(),
+        price: _d(p['price']),
         stock: p['stock'] as int,
+        category: p['category'] ?? '',
+        costPrice: _d(p['costPrice']),
       );
       await HiveDatabase.productBox.put(model.id, model);
     }
@@ -130,15 +204,17 @@ class BackupService {
       );
     }
 
-    for (final tx in (data['transactions'] as List).cast<Map<String, dynamic>>()) {
+    for (final tx
+        in (data['transactions'] as List).cast<Map<String, dynamic>>()) {
       final items = (tx['items'] as List)
           .cast<Map<String, dynamic>>()
           .map((i) => TransactionItemModel(
                 productId: i['productId'],
                 productName: i['productName'],
-                price: (i['price'] as num).toDouble(),
+                price: _d(i['price']),
                 quantity: i['quantity'] as int,
-                total: (i['total'] as num).toDouble(),
+                total: _d(i['total']),
+                costPrice: _d(i['costPrice']),
               ))
           .toList();
 
@@ -146,14 +222,59 @@ class BackupService {
         id: tx['id'],
         createdAtMs: tx['createdAtMs'] as int,
         itemModels: items,
-        totalAmount: (tx['totalAmount'] as num).toDouble(),
+        totalAmount: _d(tx['totalAmount']),
         invoiceNumberRaw: tx['invoiceNumber'] as String?,
         paymentMethodRaw: tx['paymentMethod'] as String?,
-        cashReceivedRaw: tx['cashReceived'] != null
-            ? (tx['cashReceived'] as num).toDouble()
-            : null,
+        cashReceivedRaw: _dn(tx['cashReceived']),
+        discountAmountRaw: _dn(tx['discountAmount']),
+        voidedAtMs: tx['voidedAtMs'] as int?,
+        voidReasonRaw: tx['voidReason'] as String?,
+        customerNameRaw: tx['customerName'] as String?,
       );
       await HiveDatabase.transactionBox.put(model.id, model);
+    }
+
+    for (final d in ((data['debts'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()) {
+      final model = DebtModel(
+        id: d['id'],
+        customerName: d['customerName'],
+        phone: d['phone'] ?? '',
+        amount: _d(d['amount']),
+        note: d['note'] ?? '',
+        createdAtMs: d['createdAtMs'] as int,
+        transactionId: d['transactionId'] ?? '',
+        paymentModels: (d['payments'] as List)
+            .cast<Map<String, dynamic>>()
+            .map((p) => DebtPaymentModel(
+                  id: p['id'],
+                  amount: _d(p['amount']),
+                  paidAtMs: p['paidAtMs'] as int,
+                  note: p['note'] ?? '',
+                ))
+            .toList(),
+      );
+      await HiveDatabase.debtBox.put(model.id, model);
+    }
+
+    for (final a in ((data['stockAdjustments'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()) {
+      final model = StockAdjustmentModel(
+        id: a['id'],
+        productId: a['productId'],
+        productName: a['productName'],
+        previousStock: a['previousStock'] as int,
+        newStock: a['newStock'] as int,
+        reasonRaw: a['reason'] ?? 'other',
+        note: a['note'] ?? '',
+        createdAtMs: a['createdAtMs'] as int,
+      );
+      await HiveDatabase.stockAdjustmentBox.put(model.id, model);
+    }
+
+    final counter = data['invoiceCounter'];
+    if (counter is int) {
+      await HiveDatabase.settingsBox.put('invoice_counter', counter);
     }
   }
 }

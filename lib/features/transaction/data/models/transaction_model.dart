@@ -32,6 +32,15 @@ class TransactionModel extends Transaction {
   @HiveField(7)
   final double? discountAmountRaw;
 
+  @HiveField(8)
+  final int? voidedAtMs;
+
+  @HiveField(9)
+  final String? voidReasonRaw;
+
+  @HiveField(10)
+  final String? customerNameRaw;
+
   TransactionModel({
     required this.id,
     required this.createdAtMs,
@@ -41,19 +50,23 @@ class TransactionModel extends Transaction {
     this.paymentMethodRaw,
     this.cashReceivedRaw,
     this.discountAmountRaw,
+    this.voidedAtMs,
+    this.voidReasonRaw,
+    this.customerNameRaw,
   }) : super(
           id: id,
           invoiceNumber: invoiceNumberRaw ?? '',
           createdAt: DateTime.fromMillisecondsSinceEpoch(createdAtMs),
           items: itemModels,
           totalAmount: totalAmount,
-          paymentMethod: paymentMethodRaw == 'cash'
-              ? PaymentMethod.cash
-              : paymentMethodRaw == 'transfer'
-                  ? PaymentMethod.transfer
-                  : PaymentMethod.qris,
+          paymentMethod: PaymentMethodLabel.fromName(paymentMethodRaw),
           cashReceived: cashReceivedRaw ?? 0,
           discountAmount: discountAmountRaw ?? 0,
+          voidedAt: voidedAtMs == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(voidedAtMs),
+          voidReason: voidReasonRaw ?? '',
+          customerName: customerNameRaw ?? '',
         );
 
   factory TransactionModel.fromEntity(Transaction tx) {
@@ -66,6 +79,9 @@ class TransactionModel extends Transaction {
       paymentMethodRaw: tx.paymentMethod.name,
       cashReceivedRaw: tx.cashReceived,
       discountAmountRaw: tx.discountAmount,
+      voidedAtMs: tx.voidedAt?.millisecondsSinceEpoch,
+      voidReasonRaw: tx.voidReason,
+      customerNameRaw: tx.customerName,
     );
   }
 }

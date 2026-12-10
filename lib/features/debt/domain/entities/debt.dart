@@ -1,0 +1,99 @@
+import 'package:equatable/equatable.dart';
+
+class DebtPayment extends Equatable {
+  final String id;
+  final double amount;
+  final DateTime paidAt;
+  final String note;
+
+  const DebtPayment({
+    required this.id,
+    required this.amount,
+    required this.paidAt,
+    this.note = '',
+  });
+
+  @override
+  List<Object?> get props => [id, amount, paidAt, note];
+}
+
+/// One kasbon entry: a customer owes [amount], reduced by [payments].
+class Debt extends Equatable {
+  final String id;
+  final String customerName;
+  final String phone;
+  final double amount;
+  final String note;
+  final DateTime createdAt;
+
+  /// Source sale when the kasbon came from checkout; empty for manual entries.
+  final String transactionId;
+  final List<DebtPayment> payments;
+
+  const Debt({
+    required this.id,
+    required this.customerName,
+    this.phone = '',
+    required this.amount,
+    this.note = '',
+    required this.createdAt,
+    this.transactionId = '',
+    this.payments = const [],
+  });
+
+  double get paid => payments.fold(0.0, (s, p) => s + p.amount);
+  double get remaining => (amount - paid).clamp(0, double.infinity);
+  bool get isPaid => remaining <= 0;
+
+  Debt copyWith({String? phone, List<DebtPayment>? payments}) {
+    return Debt(
+      id: id,
+      customerName: customerName,
+      phone: phone ?? this.phone,
+      amount: amount,
+      note: note,
+      createdAt: createdAt,
+      transactionId: transactionId,
+      payments: payments ?? this.payments,
+    );
+  }
+
+  @override
+  List<Object?> get props =>
+      [id, customerName, phone, amount, note, createdAt, transactionId, payments];
+}
+
+/// All kasbon entries of one customer, grouped by name.
+class CustomerDebt {
+  final String name;
+  final List<Debt> debts;
+
+  CustomerDebt(this.name, this.debts);
+
+  String get phone =>
+      debts.map((d) => d.phone).firstWhere((p) => p.isNotEmpty, orElse: () => '');
+  double get total => debts.fold(0.0, (s, d) => s + d.amount);
+  double get remaining => debts.fold(0.0, (s, d) => s + d.remaining);
+  bool get isPaid => remaining <= 0;
+  DateTime get lastActivity => debts
+      .expand((d) => [d.createdAt, ...d.payments.map((p) => p.paidAt)])
+      .reduce((a, b) => a.isAfter(b) ? a : b);
+
+  static String keyOf(String name) => name.trim().toLowerCase();
+
+  static List<CustomerDebt> group(List<Debt> debts) {
+    final map = <String, List<Debt>>{};
+    for (final d in debts) {
+      map.putIfAbsent(keyOf(d.customerName), () => []).add(d);
+    }
+    final list = map.values.map((ds) {
+      ds.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      return CustomerDebt(ds.last.customerName, ds);
+    }).toList();
+    list.sort((a, b) {
+      if (a.isPaid != b.isPaid) return a.isPaid ? 1 : -1;
+      return b.lastActivity.compareTo(a.lastActivity);
+    });
+    return list;
+  }
+}

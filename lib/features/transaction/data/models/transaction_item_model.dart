@@ -20,6 +20,9 @@ class TransactionItemModel extends TransactionItem {
   @override
   @HiveField(4)
   final double total;
+  @override
+  @HiveField(5, defaultValue: 0.0)
+  final double costPrice;
 
   const TransactionItemModel({
     required this.productId,
@@ -27,12 +30,14 @@ class TransactionItemModel extends TransactionItem {
     required this.price,
     required this.quantity,
     required this.total,
+    this.costPrice = 0,
   }) : super(
           productId: productId,
           productName: productName,
           price: price,
           quantity: quantity,
           total: total,
+          costPrice: costPrice,
         );
 
   factory TransactionItemModel.fromEntity(TransactionItem item) {
@@ -42,6 +47,7 @@ class TransactionItemModel extends TransactionItem {
       price: item.price,
       quantity: item.quantity,
       total: item.total,
+      costPrice: item.costPrice,
     );
   }
 }

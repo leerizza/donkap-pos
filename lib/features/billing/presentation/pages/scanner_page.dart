@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_beep/flutter_beep.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:vibration/vibration.dart';
 
+/// Full-screen one-shot scanner. Pops with the scanned value.
 class ScannerPage extends StatefulWidget {
   const ScannerPage({super.key});
 
@@ -12,117 +14,97 @@ class ScannerPage extends StatefulWidget {
 }
 
 class _ScannerPageState extends State<ScannerPage> {
-  final MobileScannerController controller = MobileScannerController(
+  final _controller = MobileScannerController(
     detectionSpeed: DetectionSpeed.noDuplicates,
     returnImage: false,
   );
-  bool _isScanned = false;
+  bool _done = false;
+  bool _torch = false;
 
   @override
   void dispose() {
-    controller.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  void _onDetect(BarcodeCapture capture) async {
-    if (_isScanned) return;
-    final List<Barcode> barcodes = capture.barcodes;
-
-    for (final barcode in barcodes) {
-      if (barcode.rawValue != null) {
-        _isScanned = true;
-        FlutterBeep.beep();
-        final hasVibrator = await Vibration.hasVibrator();
-        if (hasVibrator == true) {
-          Vibration.vibrate(duration: 80);
-        }
-
-        if (mounted) {
-          context.pop(barcode.rawValue);
-        }
-        break; // Only take first one
-      }
-    }
+  Future<void> _onDetect(BarcodeCapture capture) async {
+    if (_done) return;
+    final value =
+        capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
+    if (value == null) return;
+    _done = true;
+    FlutterBeep.beep();
+    if (await Vibration.hasVibrator() == true) Vibration.vibrate(duration: 80);
+    if (mounted) context.pop(value);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-          leading: IconButton(
-            icon: Icon(Icons.chevron_left,
-                size: 28, color: Theme.of(context).primaryColor),
-            onPressed: () => context.pop(),
-          ),
-          title: const Text('Scan Barcode',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
-      body: Stack(
-        children: [
-          MobileScanner(
-            controller: controller,
-            onDetect: _onDetect,
-            // Removed overlay property
-          ),
-          // Simple border overlay manually
-          Container(
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.transparent, width: 0),
-            ),
-            child: Center(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            MobileScanner(controller: _controller, onDetect: _onDetect),
+            Center(
               child: Container(
-                width: 250,
-                height: 250,
+                width: 260,
+                height: 160,
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.green, width: 2),
-                  // borderRadius: BorderRadius.circular(16),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(5.0),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _corner(0),
-                          _corner(1),
-                        ],
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _corner(3),
-                          _corner(2),
-                        ],
-                      ),
-                    ],
-                  ),
+                  border: Border.all(color: const Color(0xFF5EEAD4), width: 3),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black54, spreadRadius: 2000),
+                  ],
                 ),
               ),
             ),
-          ),
-          const Positioned(
-            bottom: 40,
-            left: 0,
-            right: 0,
-            child: Text(
-              'Align barcode within frame',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontSize: 16),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(
+                  children: [
+                    IconButton.filledTonal(
+                      onPressed: () => context.pop(),
+                      style: IconButton.styleFrom(
+                          backgroundColor: Colors.white24),
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    ),
+                    const Spacer(),
+                    IconButton.filledTonal(
+                      onPressed: () {
+                        _controller.toggleTorch();
+                        setState(() => _torch = !_torch);
+                      },
+                      style: IconButton.styleFrom(
+                          backgroundColor: Colors.white24),
+                      icon: Icon(
+                          _torch
+                              ? Icons.flash_on_rounded
+                              : Icons.flash_off_rounded,
+                          color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _corner(int index) {
-    return Container(
-      width: 15,
-      height: 15,
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        border: Border.all(color: Colors.white, width: 2),
+            const Positioned(
+              left: 24,
+              right: 24,
+              bottom: 64,
+              child: Text(
+                'Arahkan barcode ke dalam kotak',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

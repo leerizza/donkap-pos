@@ -44,34 +44,3 @@ class ApplyDiscountEvent extends BillingEvent {
   @override
   List<Object> get props => [input, discountType];
 }
-
-class PrintReceiptEvent extends BillingEvent {
-  final String shopName;
-  final String address1;
-  final String address2;
-  final String phone;
-  final String footer;
-  final String invoiceNumber;
-  final String paymentMethod;
-  final double cashReceived;
-  final double change;
-
-  final double discountAmount;
-
-  const PrintReceiptEvent({
-    required this.shopName,
-    required this.address1,
-    required this.address2,
-    required this.phone,
-    required this.footer,
-    this.invoiceNumber = '',
-    this.paymentMethod = 'QRIS',
-    this.cashReceived = 0,
-    this.change = 0,
-    this.discountAmount = 0,
-  });
-
-  @override
-  List<Object> get props =>
-      [shopName, address1, address2, phone, footer, invoiceNumber, paymentMethod, cashReceived, change, discountAmount];
-}

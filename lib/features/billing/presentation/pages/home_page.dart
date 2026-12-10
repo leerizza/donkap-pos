@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
-import 'package:vibration/vibration.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:vibration/vibration.dart';
 
-import '../../../billing/presentation/bloc/billing_bloc.dart';
-import '../../../product/presentation/bloc/product_bloc.dart';
-import '../../../transaction/presentation/bloc/transaction_bloc.dart';
+import '../../../../config/routes/app_shell.dart';
+import '../../../../core/data/hive_database.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_constants.dart';
-import '../../../../core/widgets/primary_button.dart';
+import '../../../../core/utils/app_formatters.dart';
+import '../../../../core/utils/backup_service.dart';
+import '../../../../core/widgets/app_widgets.dart';
+import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../shop/presentation/bloc/shop_bloc.dart';
+import '../../../transaction/presentation/bloc/transaction_bloc.dart';
 import '../../domain/entities/cart_item.dart';
+import '../bloc/billing_bloc.dart';
+import '../widgets/product_picker_sheet.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -20,761 +26,699 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
-  final MobileScannerController _scannerController = MobileScannerController(
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  static const _cameraPrefKey = 'camera_on';
+
+  final _scanner = MobileScannerController(
     detectionSpeed: DetectionSpeed.normal,
     returnImage: false,
+    autoStart: false,
   );
 
-  bool _isCameraOn = true;
-  bool _isFlashOn = false;
-
-  static final _rupiahFmt =
-      NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
-
-  final Map<String, DateTime> _lastScanTimes = {};
+  late bool _cameraOn =
+      HiveDatabase.settingsBox.get(_cameraPrefKey, defaultValue: true) as bool;
+  bool _torchOn = false;
+  bool _pushedRoute = false;
+  bool _bannerDismissed = false;
+  final Map<String, DateTime> _lastScan = {};
 
   @override
   void initState() {
     super.initState();
-    context.read<TransactionBloc>().add(const LoadTransactionsEvent());
+    WidgetsBinding.instance.addObserver(this);
+    activeTab.addListener(_syncCamera);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncCamera());
   }
 
   @override
   void dispose() {
-    _scannerController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    activeTab.removeListener(_syncCamera);
+    _scanner.dispose();
     super.dispose();
   }
 
-  void _onDetect(BarcodeCapture capture) async {
-    final List<Barcode> barcodes = capture.barcodes;
-    final now = DateTime.now();
-
-    for (final barcode in barcodes) {
-      if (barcode.rawValue != null) {
-        final rawValue = barcode.rawValue!;
-
-        // Cooldown logic: 2 seconds per identical barcode
-        if (_lastScanTimes.containsKey(rawValue)) {
-          final lastScan = _lastScanTimes[rawValue]!;
-          if (now.difference(lastScan).inSeconds < 2) {
-            continue;
-          }
-        }
-
-        _lastScanTimes[rawValue] = now;
-
-        // Vibrate
-        final hasVibrator = await Vibration.hasVibrator();
-        if (hasVibrator == true) {
-          Vibration.vibrate();
-        }
-
-        if (mounted) {
-          context.read<BillingBloc>().add(ScanBarcodeEvent(rawValue));
-        }
-        break; // Process one barcode at a time per frame
-      }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncCamera();
+    } else if (state == AppLifecycleState.paused) {
+      _scanner.stop();
     }
+  }
+
+  bool get _shouldRunCamera =>
+      _cameraOn && activeTab.value == 0 && !_pushedRoute && mounted;
+
+  Future<void> _syncCamera() async {
+    try {
+      if (_shouldRunCamera) {
+        await _scanner.start();
+      } else {
+        await _scanner.stop();
+        if (_torchOn && mounted) setState(() => _torchOn = false);
+      }
+    } catch (_) {
+      // Camera may already be starting/stopping; the next sync settles it.
+    }
+  }
+
+  void _setCamera(bool on) {
+    setState(() => _cameraOn = on);
+    HiveDatabase.settingsBox.put(_cameraPrefKey, on);
+    _syncCamera();
+  }
+
+  /// Pauses the camera while a full-screen page is open on top.
+  Future<T?> _push<T>(String location, {Object? extra}) async {
+    _pushedRoute = true;
+    await _syncCamera();
+    if (!mounted) return null;
+    final result = await context.push<T>(location, extra: extra);
+    _pushedRoute = false;
+    _syncCamera();
+    return result;
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    final now = DateTime.now();
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw == null) continue;
+      final last = _lastScan[raw];
+      if (last != null && now.difference(last).inMilliseconds < 1800) return;
+      _lastScan[raw] = now;
+      HapticFeedback.mediumImpact();
+      Vibration.hasVibrator().then((has) {
+        if (has == true) Vibration.vibrate(duration: 60);
+      });
+      context.read<BillingBloc>().add(ScanBarcodeEvent(raw));
+      return;
+    }
+  }
+
+  void _openPicker() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const ProductPickerSheet(),
+    );
+  }
+
+  Future<void> _editQty(CartItem item) async {
+    final controller = TextEditingController(text: '${item.quantity}');
+    final qty = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(item.product.name),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          decoration: const InputDecoration(labelText: 'Jumlah'),
+          onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v)),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+            onPressed: () =>
+                Navigator.pop(ctx, int.tryParse(controller.text)),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (qty != null && mounted) {
+      context.read<BillingBloc>().add(UpdateQuantityEvent(item.product.id, qty));
+    }
+  }
+
+  Future<void> _clearCart() async {
+    final ok = await showConfirmDialog(context,
+        title: 'Kosongkan keranjang?',
+        message: 'Semua barang di keranjang akan dihapus.',
+        confirmLabel: 'Kosongkan',
+        destructive: true);
+    if (ok && mounted) context.read<BillingBloc>().add(ClearCartEvent());
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: BlocListener<BillingBloc, BillingState>(
-        listenWhen: (previous, current) =>
-            previous.error != current.error && current.error != null,
-        listener: (context, state) {
-          if (state.error != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.error!),
-                backgroundColor: Colors.red,
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
-        },
-        child: Stack(
-          children: [
-            // SCANNER VIEW (TOP 50%)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: MediaQuery.of(context).size.height * 0.4,
-              child: _buildScannerSection(),
-            ),
-
-            // BOTTOM PANEL (BOTTOM 50% + OVERLAP)
-            Positioned(
-              top: (MediaQuery.of(context).size.height * 0.4) - 24, // overlap
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: _buildBottomPanel(),
-            ),
-          ],
-        ),
-      ),
-      bottomSheet:
-          BlocBuilder<BillingBloc, BillingState>(builder: (context, state) {
-        return PrimaryButton(
-          onPressed: state.cartItems.isEmpty
-              ? null
-              : () async {
-                  _scannerController.stop();
-                  await context.push('/checkout');
-                  if (_isCameraOn && mounted) _scannerController.start();
-                },
-          icon: Icons.payment,
-          label: 'Review Order',
-        );
-      }),
-    );
-  }
-
-  void _showProductSearchSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetCtx) {
-        String query = '';
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final products = context.read<ProductBloc>().state.products;
-            final filtered = query.isEmpty
-                ? products
-                : products
-                    .where((p) =>
-                        p.name.toLowerCase().contains(query.toLowerCase()) ||
-                        p.category.toLowerCase().contains(query.toLowerCase()))
-                    .toList();
-
-            return Padding(
-              padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                          color: Colors.grey[300],
-                          borderRadius: BorderRadius.circular(2))),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 4),
-                    child: TextField(
-                      autofocus: true,
-                      onChanged: (v) => setSheetState(() => query = v),
-                      decoration: InputDecoration(
-                        hintText: 'Cari nama produk...',
-                        prefixIcon: const Icon(Icons.search),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
+    return BlocListener<BillingBloc, BillingState>(
+      listenWhen: (p, c) => c.error != null && p.error != c.error,
+      listener: (context, state) {
+        final msg = state.error!;
+        final unknownBarcode = msg.startsWith('Barcode ');
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            backgroundColor: AppColors.ink,
+            content: Row(children: [
+              const Icon(Icons.info_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(child: Text(msg)),
+            ]),
+            action: unknownBarcode
+                ? SnackBarAction(
+                    label: 'TAMBAH',
+                    textColor: const Color(0xFF7EE3D6),
+                    onPressed: () => _push('/products/add',
+                        extra: msg.split(' ')[1]),
+                  )
+                : null,
+          ));
+      },
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: BlocBuilder<BillingBloc, BillingState>(
+            builder: (context, billing) {
+              return CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(child: _buildHeader()),
+                  SliverToBoxAdapter(child: _buildBanner()),
+                  SliverToBoxAdapter(child: _buildScanner()),
+                  SliverToBoxAdapter(child: _buildSearchBar()),
+                  SliverToBoxAdapter(child: _buildCartHeader(billing)),
+                  if (billing.cartItems.isEmpty)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 24),
+                        child: EmptyState(
+                          icon: Icons.shopping_basket_outlined,
+                          title: 'Keranjang masih kosong',
+                          message:
+                              'Scan barcode barang atau ketuk kolom cari untuk menambahkan.',
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      sliver: SliverList.separated(
+                        itemCount: billing.cartItems.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) =>
+                            _buildCartItem(billing.cartItems[i]),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  SizedBox(
-                    height: 320,
-                    child: filtered.isEmpty
-                        ? const Center(
-                            child: Text('Produk tidak ditemukan',
-                                style: TextStyle(color: Colors.grey)))
-                        : ListView.builder(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            itemCount: filtered.length,
-                            itemBuilder: (ctx, i) {
-                              final p = filtered[i];
-                              return ListTile(
-                                title: Text(p.name,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14)),
-                                subtitle: Text(
-                                  [
-                                    _rupiahFmt.format(p.price),
-                                    if (p.category.isNotEmpty) p.category,
-                                  ].join(' · '),
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                trailing: Text('Stok: ${p.stock}',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        color: p.stock <= 0
-                                            ? Colors.red
-                                            : Colors.grey[600])),
-                                onTap: () {
-                                  context
-                                      .read<BillingBloc>()
-                                      .add(AddProductToCartEvent(p));
-                                  Navigator.pop(ctx);
-                                },
-                              );
-                            },
-                          ),
-                  ),
                 ],
+              );
+            },
+          ),
+        ),
+        bottomNavigationBar: BlocBuilder<BillingBloc, BillingState>(
+          buildWhen: (p, c) =>
+              p.subtotal != c.subtotal || p.itemCount != c.itemCount,
+          builder: (context, billing) {
+            if (billing.cartItems.isEmpty) return const SizedBox.shrink();
+            return BottomActionBar(
+              child: FilledButton(
+                onPressed: () => _push('/checkout'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text('${billing.itemCount} barang',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w700)),
+                    ),
+                    const Spacer(),
+                    Text('Bayar  ${AppFormatters.rupiah(billing.subtotal)}',
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w800)),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.arrow_forward_rounded, size: 20),
+                  ],
+                ),
               ),
             );
           },
-        );
-      },
-    );
-  }
-
-  Widget _buildScannerSection() {
-    return Container(
-      color: Colors.black,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          MobileScanner(
-            controller: _scannerController,
-            onDetect: _onDetect,
-          ),
-          if (!_isCameraOn) _buildCameraOffState(),
-
-          // Overlay Actions (Top Right)
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 16,
-            right: 16,
-            child: Column(
-              children: [
-                _buildOverlayButton(
-                  icon: Icons.settings,
-                  onPressed: () async {
-                    _scannerController.stop();
-                    await context.push('/settings');
-                    if (_isCameraOn && mounted) _scannerController.start();
-                  },
-                ),
-                const SizedBox(height: 16),
-                _buildOverlayButton(
-                  icon: Icons.bar_chart,
-                  onPressed: () async {
-                    _scannerController.stop();
-                    await context.push('/report');
-                    if (_isCameraOn && mounted) _scannerController.start();
-                  },
-                ),
-                const SizedBox(height: 16),
-                if (_isCameraOn)
-                  _buildOverlayButton(
-                    icon:
-                        _isFlashOn ? Icons.flashlight_off : Icons.flashlight_on,
-                    onPressed: () {
-                      setState(() => _isFlashOn = !_isFlashOn);
-                      _scannerController.toggleTorch();
-                    },
-                  ),
-                if (_isCameraOn) const SizedBox(height: 16),
-                _buildOverlayButton(
-                  icon: _isCameraOn ? Icons.videocam : Icons.videocam_off,
-                  // color:  Colors.white24 ,
-                  onPressed: () {
-                    setState(() {
-                      _isCameraOn = !_isCameraOn;
-                    });
-                    if (_isCameraOn) {
-                      _scannerController.start();
-                    } else {
-                      _scannerController.stop();
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-
-          // Central Overlay Bounding Box
-          if (_isCameraOn)
-            Center(
-              child: Container(
-                width: 250,
-                height: 250,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.white24, width: 2),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Stack(
-                  children: [
-                    // Corners
-                    _buildCorner(Alignment.topLeft),
-                    _buildCorner(Alignment.topRight),
-                    _buildCorner(Alignment.bottomLeft),
-                    _buildCorner(Alignment.bottomRight),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCameraOffState() {
-    return Container(
-      color: const Color(0xFF1E293B), // slate-800
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: const BoxDecoration(
-              color: Color(0xFF334155), // slate-700
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child:
-                const Icon(Icons.videocam_off, color: Colors.white, size: 32),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Camera is turned off',
-            style: TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-          const SizedBox(height: 8),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 32),
-            child: Text(
-              'Turn on your camera to start scanning barcodes and items automatically.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70, fontSize: 12),
-            ),
-          ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20)),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            ),
-            icon: const Icon(Icons.videocam),
-            label: const Text('Turn on Camera',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            onPressed: () {
-              setState(() => _isCameraOn = true);
-              _scannerController.start();
-            },
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOverlayButton(
-      {required IconData icon, required VoidCallback onPressed, Color? color}) {
-    return Container(
-      width: 44,
-      height: 44,
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: color ?? Colors.black45,
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white24),
-      ),
-      child: IconButton(
-        icon: Icon(icon, color: Colors.white),
-        onPressed: onPressed,
-      ),
-    );
-  }
-
-  Widget _buildCorner(Alignment alignment) {
-    return Align(
-      alignment: alignment,
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          border: Border(
-            top: (alignment == Alignment.topLeft ||
-                    alignment == Alignment.topRight)
-                ? const BorderSide(color: Colors.greenAccent, width: 4)
-                : BorderSide.none,
-            bottom: (alignment == Alignment.bottomLeft ||
-                    alignment == Alignment.bottomRight)
-                ? const BorderSide(color: Colors.greenAccent, width: 4)
-                : BorderSide.none,
-            left: (alignment == Alignment.topLeft ||
-                    alignment == Alignment.bottomLeft)
-                ? const BorderSide(color: Colors.greenAccent, width: 4)
-                : BorderSide.none,
-            right: (alignment == Alignment.topRight ||
-                    alignment == Alignment.bottomRight)
-                ? const BorderSide(color: Colors.greenAccent, width: 4)
-                : BorderSide.none,
-          ),
         ),
       ),
     );
   }
 
-  Widget _buildBottomPanel() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        boxShadow: const [
-          BoxShadow(
-              color: Colors.black26, blurRadius: 15, offset: Offset(0, -5))
-        ],
-      ),
-      child: Column(
-        children: [
-          // Drag handle indicator
-          Container(
-            width: 48,
-            height: 4,
-            margin: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.grey.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-
-          // Dashboard: hari ini
-          BlocBuilder<TransactionBloc, TransactionState>(
-            builder: (context, txState) {
-              if (txState is! TransactionLoaded) return const SizedBox.shrink();
-              final now = DateTime.now();
-              final todayTxs = txState.transactions.where((t) =>
-                  t.createdAt.year == now.year &&
-                  t.createdAt.month == now.month &&
-                  t.createdAt.day == now.day).toList();
-              final todayRevenue =
-                  todayTxs.fold(0.0, (s, t) => s + t.totalAmount);
-              return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Row(children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      label: 'HARI INI',
-                      value: _rupiahFmt.format(todayRevenue),
-                      color: const Color(0xFF10B981),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildStatCard(
-                      label: 'TRANSAKSI',
-                      value: '${todayTxs.length}x',
-                      color: const Color(0xFF6366F1),
-                    ),
-                  ),
-                ]),
-              );
-            },
-          ),
-
-          // Low stock warning banner
-          BlocBuilder<ProductBloc, ProductState>(
-            builder: (context, productState) {
-              final lowStockCount = productState.products
-                  .where((p) => p.stock <= AppConstants.lowStockThreshold)
-                  .length;
-              if (lowStockCount == 0) return const SizedBox.shrink();
-              return GestureDetector(
-                onTap: () => context.push('/products'),
-                child: Container(
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: Colors.red.withValues(alpha: 0.3)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.warning_amber_rounded,
-                          color: Colors.red, size: 16),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '$lowStockCount produk stok menipis — tap untuk lihat',
-                          style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.red,
-                              fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right,
-                          color: Colors.red, size: 16),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-
-          // Header
-          BlocBuilder<BillingBloc, BillingState>(
-            builder: (context, state) {
-              final totalItems =
-                  state.cartItems.fold<int>(0, (sum, i) => sum + i.quantity);
-              return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Scanned Items',
-                                style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600)),
-                            Text('$totalItems items total',
-                                style: const TextStyle(
-                                    fontSize: 12, color: Colors.grey)),
-                          ],
-                        ),
-                        const SizedBox(width: 8),
-                        InkWell(
-                          onTap: () => _showProductSearchSheet(context),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryColor
-                                  .withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Icon(Icons.search,
-                                color: AppTheme.primaryColor, size: 20),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        const Text('TOTAL PRICE',
-                            style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.grey,
-                                letterSpacing: 1.2)),
-                        Text(
-                          'Rp ${state.totalAmount.toStringAsFixed(2)}',
-                          style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              color: Theme.of(context).primaryColor),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const Divider(height: 1),
-
-          // List View
-          Expanded(
-            child: Stack(children: [
-              BlocBuilder<BillingBloc, BillingState>(
-                builder: (context, state) {
-                  if (state.cartItems.isEmpty) {
-                    return _buildEmptyCart();
-                  }
-
-                  return ListView.separated(
-                    padding: const EdgeInsets.only(
-                        left: 15, right: 15, top: 16, bottom: 100),
-                    itemCount: state.cartItems.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final item = state.cartItems[index];
-                      return _buildCartItemCard(context, item);
-                    },
-                  );
-                },
-              ),
-            ]),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatCard(
-      {required String label, required String value, required Color color}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label,
-              style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey[500],
-                  letterSpacing: 1)),
-          const SizedBox(height: 2),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.bold, color: color)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyCart() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              color: Colors.grey[100],
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child:
-                Icon(Icons.shopping_basket, size: 40, color: Colors.grey[300]),
-          ),
-          const SizedBox(height: 16),
-          const Text('List is empty',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          const SizedBox(height: 8),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 40),
-            child: Text(
-              'Scanned items will appear here as you scan them with the camera above.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey, fontSize: 14),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCartItemCard(
-    BuildContext context,
-    CartItem item,
-  ) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey[200]!),
-        boxShadow: const [
-          BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))
-        ],
-      ),
-      padding: const EdgeInsets.all(16),
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        spacing: 1,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  item.product.name,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: 14),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                BlocBuilder<ShopBloc, ShopState>(
+                  builder: (context, state) {
+                    final name = state is ShopLoaded && state.shop.name.isNotEmpty
+                        ? state.shop.name
+                        : 'Donkap POS';
+                    return Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.muted));
+                  },
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Rp ${item.product.price.toStringAsFixed(2)}',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                      color: Colors.grey[600]),
-                ),
+                const SizedBox(height: 2),
+                const Text('Kasir',
+                    style:
+                        TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               ],
             ),
           ),
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.grey[100],
-              borderRadius: BorderRadius.circular(8),
-            ),
-            padding: const EdgeInsets.all(4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _circularIconButton(
-                    icon: Icons.remove,
-                    onPressed: () {
-                      if (item.quantity > 1) {
-                        context.read<BillingBloc>().add(UpdateQuantityEvent(
-                            item.product.id, item.quantity - 1));
-                      } else {
-                        context
-                            .read<BillingBloc>()
-                            .add(RemoveProductFromCartEvent(item.product.id));
-                      }
-                    }),
-                SizedBox(
-                  width: 32,
-                  child: Text(
-                    '${item.quantity}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+          BlocBuilder<TransactionBloc, TransactionState>(
+            builder: (context, state) {
+              if (state is! TransactionLoaded) return const SizedBox.shrink();
+              final now = DateTime.now();
+              final today = state.transactions.where((t) =>
+                  !t.isVoided &&
+                  t.createdAt.year == now.year &&
+                  t.createdAt.month == now.month &&
+                  t.createdAt.day == now.day);
+              final revenue = today.fold(0.0, (s, t) => s + t.totalAmount);
+              return Material(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  onTap: () {
+                    activeTab.value = 2;
+                    context.go('/report');
+                  },
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('Hari ini · ${today.length} transaksi',
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primaryDark)),
+                        const SizedBox(height: 1),
+                        Text(AppFormatters.rupiah(revenue),
+                            style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primaryDark)),
+                      ],
+                    ),
                   ),
                 ),
-                _circularIconButton(
-                    icon: Icons.add,
-                    onPressed: () {
-                      context.read<BillingBloc>().add(UpdateQuantityEvent(
-                          item.product.id, item.quantity + 1));
-                    }),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
     );
   }
 
-  Widget _circularIconButton(
-      {required IconData icon, required VoidCallback onPressed}) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.all(4.0),
-        child: Icon(icon, size: 20, color: Colors.grey[600]),
+  Widget _buildBanner() {
+    if (_bannerDismissed) return const SizedBox.shrink();
+    if (BackupService.isBackupDue) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: InfoBanner(
+          icon: Icons.cloud_upload_outlined,
+          tone: Tone.info,
+          message: BackupService.lastBackupAt == null
+              ? 'Data belum pernah di-backup. Amankan sekarang.'
+              : 'Sudah ${BackupService.reminderDays}+ hari sejak backup terakhir.',
+          actionLabel: 'Backup',
+          onTap: () {
+            activeTab.value = 4;
+            context.go('/more');
+          },
+          onClose: () => setState(() => _bannerDismissed = true),
+        ),
+      );
+    }
+    return BlocBuilder<ProductBloc, ProductState>(
+      builder: (context, state) {
+        final low = state.products
+            .where((p) => p.stock <= AppConstants.lowStockThreshold)
+            .length;
+        if (low == 0) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: InfoBanner(
+            icon: Icons.inventory_rounded,
+            tone: Tone.warning,
+            message: '$low produk stok menipis',
+            actionLabel: 'Lihat',
+            onTap: () {
+              activeTab.value = 1;
+              context.go('/products?filter=low');
+            },
+            onClose: () => setState(() => _bannerDismissed = true),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildScanner() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: _cameraOn
+              ? SizedBox(
+                  height: 168,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const ColoredBox(color: Colors.black),
+                      MobileScanner(
+                        controller: _scanner,
+                        onDetect: _onDetect,
+                        errorBuilder: (_, error, __) => const _CameraError(),
+                      ),
+                      const _ScanFrame(),
+                      Positioned(
+                        left: 12,
+                        top: 12,
+                        child: _GlassChip(
+                          icon: Icons.qr_code_scanner_rounded,
+                          label: 'Arahkan ke barcode',
+                        ),
+                      ),
+                      Positioned(
+                        right: 8,
+                        top: 8,
+                        child: Row(children: [
+                          _GlassButton(
+                            icon: _torchOn
+                                ? Icons.flash_on_rounded
+                                : Icons.flash_off_rounded,
+                            onTap: () {
+                              _scanner.toggleTorch();
+                              setState(() => _torchOn = !_torchOn);
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          _GlassButton(
+                            icon: Icons.videocam_off_rounded,
+                            onTap: () => _setCamera(false),
+                          ),
+                        ]),
+                      ),
+                    ],
+                  ),
+                )
+              : Material(
+                  color: AppColors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    side: const BorderSide(color: AppColors.border),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    onTap: () => _setCamera(true),
+                    child: const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          IconBox(Icons.qr_code_scanner_rounded),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Kamera scan mati',
+                                    style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700)),
+                                Text('Ketuk untuk menyalakan',
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppColors.muted)),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.videocam_rounded,
+                              color: AppColors.primary),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+        ),
       ),
     );
   }
 
-  // A floating Details/Checkout Button at the very bottom
-  // Added a Stack wrapper below to overlay this button
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: _openPicker,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(
+              children: [
+                Icon(Icons.search_rounded, color: AppColors.muted),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text('Cari produk tanpa barcode…',
+                      style: TextStyle(fontSize: 14, color: AppColors.muted)),
+                ),
+                Icon(Icons.add_circle_rounded, color: AppColors.primary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCartHeader(BillingState billing) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 8, 6),
+      child: Row(
+        children: [
+          const Text('Keranjang',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          if (billing.cartItems.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            StatusBadge('${billing.itemCount} barang', tone: Tone.primary),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: _clearCart,
+              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+              icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+              label: const Text('Kosongkan'),
+            ),
+          ] else
+            const SizedBox(height: 40),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCartItem(CartItem item) {
+    final bloc = context.read<BillingBloc>();
+    return Dismissible(
+      key: ValueKey(item.product.id),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => bloc.add(RemoveProductFromCartEvent(item.product.id)),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: AppColors.danger,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+      ),
+      child: AppCard(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.product.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text.rich(TextSpan(children: [
+                    TextSpan(
+                        text: '${AppFormatters.rupiah(item.product.price)}  ',
+                        style: const TextStyle(
+                            fontSize: 12.5, color: AppColors.muted)),
+                    TextSpan(
+                        text: AppFormatters.rupiah(item.total),
+                        style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink)),
+                  ])),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            QtyStepper(
+              value: item.quantity,
+              onMinus: () => bloc.add(
+                  UpdateQuantityEvent(item.product.id, item.quantity - 1)),
+              onPlus: () => bloc.add(
+                  UpdateQuantityEvent(item.product.id, item.quantity + 1)),
+              onTapValue: () => _editQty(item),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScanFrame extends StatelessWidget {
+  const _ScanFrame();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SizedBox(
+        width: 220,
+        height: 96,
+        child: CustomPaint(painter: _CornerPainter()),
+      ),
+    );
+  }
+}
+
+class _CornerPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = const Color(0xFF5EEAD4)
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    const l = 22.0;
+    final w = size.width, h = size.height;
+    final path = Path()
+      ..moveTo(0, l)
+      ..lineTo(0, 0)
+      ..lineTo(l, 0)
+      ..moveTo(w - l, 0)
+      ..lineTo(w, 0)
+      ..lineTo(w, l)
+      ..moveTo(w, h - l)
+      ..lineTo(w, h)
+      ..lineTo(w - l, h)
+      ..moveTo(l, h)
+      ..lineTo(0, h)
+      ..lineTo(0, h - l);
+    canvas.drawPath(path, p);
+    canvas.drawLine(Offset(12, h / 2), Offset(w - 12, h / 2),
+        Paint()
+          ..color = const Color(0xAAF87171)
+          ..strokeWidth = 2);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _GlassButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _GlassButton({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black45,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(9),
+          child: Icon(icon, color: Colors.white, size: 20),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _GlassChip({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black45,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: Colors.white, size: 14),
+        const SizedBox(width: 6),
+        Text(label,
+            style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600)),
+      ]),
+    );
+  }
+}
+
+class _CameraError extends StatelessWidget {
+  const _CameraError();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFF1E293B),
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'Kamera tidak bisa dibuka.\nPastikan izin kamera sudah diberikan.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+        ),
+      ),
+    );
+  }
 }

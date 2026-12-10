@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/app_formatters.dart';
+import '../../../../core/utils/backup_service.dart';
+import '../../../../core/widgets/app_widgets.dart';
+import '../../../debt/presentation/bloc/debt_bloc.dart';
+import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../shop/presentation/bloc/shop_bloc.dart';
+import '../../../transaction/presentation/bloc/transaction_bloc.dart';
+import '../bloc/printer_bloc.dart';
+import '../bloc/printer_state.dart';
+
+class MorePage extends StatefulWidget {
+  const MorePage({super.key});
+
+  @override
+  State<MorePage> createState() => _MorePageState();
+}
+
+class _MorePageState extends State<MorePage> {
+  final _backup = BackupService();
+  bool _backingUp = false;
+  bool _restoring = false;
+
+  Future<void> _export() async {
+    setState(() => _backingUp = true);
+    try {
+      await _backup.exportBackup();
+    } finally {
+      if (mounted) setState(() => _backingUp = false);
+    }
+  }
+
+  Future<void> _import() async {
+    final ok = await showConfirmDialog(context,
+        title: 'Pulihkan data?',
+        message:
+            'Semua data di HP ini (produk, transaksi, kasbon, info toko) akan diganti dengan isi file backup.',
+        confirmLabel: 'Pilih file',
+        destructive: true);
+    if (!ok) return;
+    setState(() => _restoring = true);
+    final result = await _backup.importBackup();
+    if (!mounted) return;
+    setState(() => _restoring = false);
+    if (result == 'ok') {
+      context.read<ProductBloc>().add(LoadProducts());
+      context.read<TransactionBloc>().add(const LoadTransactionsEvent());
+      context.read<ShopBloc>().add(LoadShopEvent());
+      context.read<DebtBloc>().add(LoadDebts());
+      showAppSnack(context, 'Data berhasil dipulihkan', tone: Tone.success);
+    } else if (result != 'batal') {
+      showAppSnack(context, result, tone: Tone.danger);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lastBackup = BackupService.lastBackupAt;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Lainnya')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        children: [
+          BlocBuilder<ShopBloc, ShopState>(
+            builder: (context, state) {
+              final shop = state is ShopLoaded ? state.shop : null;
+              final name = shop?.name.isNotEmpty == true
+                  ? shop!.name
+                  : 'Nama toko belum diisi';
+              final initials = (shop?.name ?? '')
+                  .trim()
+                  .split(RegExp(r'\s+'))
+                  .where((w) => w.isNotEmpty)
+                  .take(2)
+                  .map((w) => w[0].toUpperCase())
+                  .join();
+              final address = [shop?.addressLine1, shop?.addressLine2]
+                  .where((a) => a != null && a.isNotEmpty)
+                  .join(', ');
+              return AppCard(
+                onTap: () => context.push('/shop'),
+                child: Row(children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                          colors: [AppColors.primary, AppColors.primaryDark]),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: initials.isEmpty
+                        ? const Icon(Icons.storefront_rounded,
+                            color: Colors.white)
+                        : Text(initials,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name,
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 2),
+                        Text(
+                            address.isEmpty
+                                ? 'Ketuk untuk melengkapi info toko'
+                                : address,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 12.5, color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.edit_rounded,
+                      size: 20, color: AppColors.primary),
+                ]),
+              );
+            },
+          ),
+          const SizedBox(height: 24),
+          const SectionTitle('Toko & perangkat'),
+          MenuGroup(children: [
+            MenuTile(
+              icon: Icons.storefront_rounded,
+              title: 'Info toko & QRIS',
+              subtitle: 'Nama, alamat, kode QRIS, catatan struk',
+              onTap: () => context.push('/shop'),
+            ),
+            BlocBuilder<PrinterBloc, PrinterState>(
+              builder: (context, state) => MenuTile(
+                icon: Icons.print_rounded,
+                tone: Tone.info,
+                title: 'Printer struk',
+                subtitle: state.connectedMac == null
+                    ? 'Belum diatur'
+                    : (state.connectedName ?? 'Printer tersimpan'),
+                trailing: state.connectedMac == null
+                    ? null
+                    : const Padding(
+                        padding: EdgeInsets.only(right: 4),
+                        child: Icon(Icons.check_circle_rounded,
+                            color: AppColors.success, size: 20),
+                      ),
+                onTap: () => context.push('/printer'),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 24),
+          const SectionTitle('Stok'),
+          MenuGroup(children: [
+            MenuTile(
+              icon: Icons.fact_check_rounded,
+              tone: Tone.warning,
+              title: 'Stock opname',
+              subtitle: 'Koreksi stok barang rusak / hilang',
+              onTap: () => context.push('/stock-opname'),
+            ),
+          ]),
+          const SizedBox(height: 24),
+          SectionTitle(
+            'Data & keamanan',
+            subtitle: lastBackup == null
+                ? 'Belum pernah backup'
+                : 'Backup terakhir ${AppFormatters.dayLabel(lastBackup).toLowerCase()}',
+          ),
+          if (BackupService.isBackupDue) ...[
+            const InfoBanner(
+              icon: Icons.shield_outlined,
+              tone: Tone.info,
+              message:
+                  'Semua data hanya tersimpan di HP ini. Backup rutin & simpan di Google Drive / WhatsApp agar aman jika HP rusak.',
+            ),
+            const SizedBox(height: 10),
+          ],
+          MenuGroup(children: [
+            MenuTile(
+              icon: Icons.cloud_upload_rounded,
+              tone: Tone.success,
+              title: 'Backup data',
+              subtitle: 'Simpan semua data ke 1 file',
+              trailing: _backingUp ? const _Spinner() : null,
+              onTap: _backingUp ? null : _export,
+            ),
+            MenuTile(
+              icon: Icons.settings_backup_restore_rounded,
+              tone: Tone.danger,
+              title: 'Pulihkan data',
+              subtitle: 'Ambil data dari file backup',
+              trailing: _restoring ? const _Spinner() : null,
+              onTap: _restoring ? null : _import,
+            ),
+          ]),
+          const SizedBox(height: 28),
+          const Center(
+            child: Text('Donkap POS · v1.0.0',
+                style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Spinner extends StatelessWidget {
+  const _Spinner();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.all(4),
+        child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+}

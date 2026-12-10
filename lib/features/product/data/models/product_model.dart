@@ -1,7 +1,7 @@
 import 'package:hive/hive.dart';
 import '../../domain/entities/product.dart';
 
-part 'product_model.g.dart'; // Hive generator
+part 'product_model.g.dart';
 
 @HiveType(typeId: 0)
 class ProductModel extends Product {
@@ -20,10 +20,12 @@ class ProductModel extends Product {
   @override
   @HiveField(4)
   final int stock;
-
   @override
   @HiveField(5)
   final String category;
+  @override
+  @HiveField(6, defaultValue: 0.0)
+  final double costPrice;
 
   const ProductModel({
     required this.id,
@@ -32,6 +34,7 @@ class ProductModel extends Product {
     required this.price,
     required this.stock,
     this.category = '',
+    this.costPrice = 0,
   }) : super(
           id: id,
           name: name,
@@ -39,6 +42,7 @@ class ProductModel extends Product {
           price: price,
           stock: stock,
           category: category,
+          costPrice: costPrice,
         );
 
   factory ProductModel.fromEntity(Product product) {
@@ -49,17 +53,7 @@ class ProductModel extends Product {
       price: product.price,
       stock: product.stock,
       category: product.category,
-    );
-  }
-
-  Product toEntity() {
-    return Product(
-      id: id,
-      name: name,
-      barcode: barcode,
-      price: price,
-      stock: stock,
-      category: category,
+      costPrice: product.costPrice,
     );
   }
 }

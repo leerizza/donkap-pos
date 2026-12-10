@@ -19,6 +19,11 @@ import '../../features/stock_opname/domain/repositories/stock_adjustment_reposit
 import '../../features/stock_opname/domain/usecases/stock_adjustment_usecases.dart';
 import '../../features/stock_opname/presentation/bloc/stock_adjustment_bloc.dart';
 
+import '../../features/debt/data/repositories/debt_repository_impl.dart';
+import '../../features/debt/domain/repositories/debt_repository.dart';
+import '../../features/debt/domain/usecases/debt_usecases.dart';
+import '../../features/debt/presentation/bloc/debt_bloc.dart';
+
 final sl = GetIt.instance;
 
 Future<void> init() async {
@@ -104,4 +109,19 @@ Future<void> init() async {
   sl.registerLazySingleton<StockAdjustmentRepository>(
     () => StockAdjustmentRepositoryImpl(),
   );
+
+  // Features - Kasbon
+  sl.registerFactory(
+    () => DebtBloc(
+      getDebtsUseCase: sl(),
+      saveDebtsUseCase: sl(),
+      deleteDebtsUseCase: sl(),
+    ),
+  );
+
+  sl.registerLazySingleton(() => GetDebtsUseCase(sl()));
+  sl.registerLazySingleton(() => SaveDebtsUseCase(sl()));
+  sl.registerLazySingleton(() => DeleteDebtsUseCase(sl()));
+
+  sl.registerLazySingleton<DebtRepository>(() => DebtRepositoryImpl());
 }

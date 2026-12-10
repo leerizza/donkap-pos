@@ -1,69 +1,107 @@
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../features/billing/presentation/pages/home_page.dart';
-import '../../features/product/presentation/pages/product_list_page.dart';
-import '../../features/product/presentation/pages/add_product_page.dart';
-import '../../features/product/presentation/pages/edit_product_page.dart';
-import '../../features/shop/presentation/pages/shop_details_page.dart';
-import '../../features/settings/presentation/pages/settings_page.dart';
-import '../../features/billing/presentation/pages/scanner_page.dart';
+
 import '../../features/billing/presentation/pages/checkout_page.dart';
+import '../../features/billing/presentation/pages/home_page.dart';
+import '../../features/billing/presentation/pages/scanner_page.dart';
+import '../../features/debt/presentation/pages/debt_customer_page.dart';
+import '../../features/debt/presentation/pages/debt_list_page.dart';
 import '../../features/product/domain/entities/product.dart';
-import '../../features/transaction/presentation/pages/sales_report_page.dart';
+import '../../features/product/presentation/pages/product_form_page.dart';
+import '../../features/product/presentation/pages/product_list_page.dart';
+import '../../features/settings/presentation/pages/more_page.dart';
+import '../../features/settings/presentation/pages/printer_page.dart';
+import '../../features/shop/presentation/pages/shop_details_page.dart';
 import '../../features/stock_opname/presentation/pages/stock_opname_page.dart';
+import '../../features/transaction/domain/entities/transaction.dart';
+import '../../features/transaction/presentation/pages/sales_report_page.dart';
+import '../../features/transaction/presentation/pages/transaction_detail_page.dart';
+import 'app_shell.dart';
+
+final _rootKey = GlobalKey<NavigatorState>();
 
 final router = GoRouter(
+  navigatorKey: _rootKey,
   initialLocation: '/',
   routes: [
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const HomePage(),
-      routes: [
-        GoRoute(
-          path: 'scanner',
-          builder: (context, state) => const ScannerPage(),
-        ),
-        GoRoute(
-          path: 'checkout',
-          builder: (context, state) => const CheckoutPage(),
-        ),
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, shell) => AppShell(navigationShell: shell),
+      branches: [
+        StatefulShellBranch(routes: [
+          GoRoute(path: '/', builder: (_, __) => const HomePage()),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/products',
+            builder: (_, __) => const ProductListPage(),
+            routes: [
+              GoRoute(
+                path: 'add',
+                parentNavigatorKey: _rootKey,
+                builder: (_, state) =>
+                    ProductFormPage(initialBarcode: state.extra as String?),
+              ),
+              GoRoute(
+                path: 'edit/:id',
+                parentNavigatorKey: _rootKey,
+                builder: (_, state) =>
+                    ProductFormPage(product: state.extra as Product?),
+              ),
+            ],
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(path: '/report', builder: (_, __) => const SalesReportPage()),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(
+            path: '/kasbon',
+            builder: (_, __) => const DebtListPage(),
+            routes: [
+              GoRoute(
+                path: 'customer',
+                parentNavigatorKey: _rootKey,
+                builder: (_, state) => DebtCustomerPage(
+                    customerName: state.uri.queryParameters['name'] ?? ''),
+              ),
+            ],
+          ),
+        ]),
+        StatefulShellBranch(routes: [
+          GoRoute(path: '/more', builder: (_, __) => const MorePage()),
+        ]),
       ],
     ),
     GoRoute(
-      path: '/settings',
-      builder: (context, state) => const SettingsPage(),
+      path: '/checkout',
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const CheckoutPage(),
     ),
     GoRoute(
-      path: '/products',
-      builder: (context, state) => const ProductListPage(),
-      routes: [
-        GoRoute(
-          path: 'add',
-          builder: (context, state) => const AddProductPage(),
-        ),
-        GoRoute(
-          path: 'edit/:id',
-          builder: (context, state) {
-            final product = state.extra as Product?;
-            if (product == null) {
-              // If we land here without extra (e.g. deep link), go back to products for now.
-              return const ProductListPage();
-            }
-            return EditProductPage(product: product);
-          },
-        ),
-      ],
+      path: '/transaction',
+      parentNavigatorKey: _rootKey,
+      builder: (_, state) =>
+          TransactionDetailPage(transaction: state.extra as Transaction),
     ),
     GoRoute(
-      path: '/shop',
-      builder: (context, state) => const ShopDetailsPage(),
-    ),
-    GoRoute(
-      path: '/report',
-      builder: (context, state) => const SalesReportPage(),
+      path: '/scanner',
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const ScannerPage(),
     ),
     GoRoute(
       path: '/stock-opname',
-      builder: (context, state) => const StockOpnamePage(),
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const StockOpnamePage(),
+    ),
+    GoRoute(
+      path: '/shop',
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const ShopDetailsPage(),
+    ),
+    GoRoute(
+      path: '/printer',
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const PrinterPage(),
     ),
   ],
 );

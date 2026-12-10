@@ -3,7 +3,7 @@
 ## Project Overview
 Flutter offline-first POS (Point of Sale) app for small-medium retail shops.
 Target platform: Android (primary, **min Android 6 / API 23**). iOS secondary.
-Package name: `billing_app`
+Dart package: `billing_app` · Android applicationId: `id.donkap.pos` (do NOT change — a new id/signing key cannot update installed apps, and shops lose their Hive data on reinstall)
 
 ## Architecture
 **Clean Architecture + Feature-First layout:**
@@ -12,16 +12,18 @@ lib/
 ├── core/              # Shared utilities, theme, DI, Hive init
 │   ├── data/          # HiveDatabase (all box registrations here)
 │   ├── error/         # Failure (abstract), CacheFailure
-│   ├── theme/         # AppTheme
+│   ├── theme/         # AppColors, AppRadius, AppTheme (bundled PlusJakartaSans font)
 │   ├── usecase/       # UseCase<Result,Params> base + NoParams
-│   ├── utils/         # AppValidators, PrinterHelper, AppFormatters
-│   └── widgets/       # PrimaryButton, InputLabel
+│   ├── utils/         # AppFormatters, ReceiptService, BackupService, PrinterHelper, ExportService
+│   └── widgets/       # app_widgets.dart — AppCard, StatTile, EmptyState, InfoBanner, MenuTile, QtyStepper, BottomActionBar, showAppSnack, showConfirmDialog…
 └── features/
-    ├── billing/       # Cart, checkout, scanner — BillingBloc
-    ├── product/       # CRUD inventory — ProductBloc
-    ├── transaction/   # Saved receipts, sales report — TransactionBloc
-    ├── shop/          # Shop info for receipts — ShopBloc
-    └── settings/      # Bluetooth printer — PrinterBloc
+    ├── billing/       # Cart, checkout, receipt success, scanner — BillingBloc
+    ├── product/       # CRUD inventory, harga modal — ProductBloc (+ stock_sync.dart)
+    ├── transaction/   # History, void, sales report & profit — TransactionBloc
+    ├── debt/          # Kasbon (pay-later) per customer — DebtBloc
+    ├── stock_opname/  # Manual stock corrections — StockAdjustmentBloc
+    ├── shop/          # Shop info & QRIS for receipts — ShopBloc
+    └── settings/      # "Lainnya" tab, Bluetooth printer — PrinterBloc
 ```
 
 Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_impl) → `presentation/` (bloc, pages).
@@ -32,7 +34,12 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 - No comments unless the WHY is non-obvious
 - No error handling for impossible scenarios
 - No `stock < 0` — always clamp: `(stock - qty).clamp(0, maxInt)`
-- Currency display: `NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0)` — never `toStringAsFixed(2)` for display
+- Currency display: `AppFormatters.rupiah(x)` (id_ID, no decimals) — never `toStringAsFixed(2)` for display
+- Money input fields: `ThousandsInputFormatter()` + `AppFormatters.parseMoney(text)` (user types 50.000)
+- UI text is Bahasa Indonesia. Use `AppColors`/`app_widgets.dart` components — no ad-hoc `Colors.red`, hex colors, or one-off cards
+- Design for a 360×640dp screen (Galaxy J2 Prime): scrollable pages, primary action in `BottomActionBar`
+- Changing stock from sales/voids: `applyStockDelta(context, {id: delta})` (silent `UpdateProduct`); never rebuild a `Product(...)` by hand — use `product.copyWith(...)` so `costPrice` isn't lost
+- Hive boxes return `List<XModel>` at runtime: don't use `firstWhere(orElse: () => entity)` on them (TypeError → grey screen in release); use `.where(...).firstOrNull ?? fallback`
 - Low-stock threshold: `AppConstants.lowStockThreshold` (= 5) — never hardcode the literal
 
 ### Hive TypeIds (DO NOT REUSE)
@@ -43,8 +50,12 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 | 2 | TransactionItemModel |
 | 3 | TransactionModel |
 | 4 | StockAdjustmentModel |
+| 5 | DebtModel |
+| 6 | DebtPaymentModel |
 
-Next available typeId: **5**
+Next available typeId: **7**
+
+New fields on existing models: append a new `@HiveField(n, defaultValue: …)` (never renumber) and add it to `BackupService` export/restore.
 
 ### After adding/changing Hive models
 ```bash
@@ -52,7 +63,7 @@ dart run build_runner build --delete-conflicting-outputs
 ```
 
 ### Validators
-- Price → `AppValidators.price`
+- Price (formatted money field) → validate `AppFormatters.parseMoney(v) > 0`; `AppValidators.price` only for plain-number fields
 - Stock → `AppValidators.stockCount`  (rejects non-integer and negative)
 - Required text → `AppValidators.required('message')`
 
@@ -62,19 +73,29 @@ dart run build_runner build --delete-conflicting-outputs
 - Root BlocProviders in `main.dart` consume the factory instance; never call `sl<XBloc>()` from within a page
 
 ### Routing (go_router)
-All routes in `lib/config/routes/app_routes.dart`. Current routes:
-- `/` → HomePage (scanner + cart)
-- `/checkout` → CheckoutPage
-- `/scanner` → ScannerPage (shared between billing & products)
-- `/products` → ProductListPage
-- `/products/add` → AddProductPage
-- `/products/edit/:id` → EditProductPage (requires `extra: Product`)
-- `/shop` → ShopDetailsPage
-- `/settings` → SettingsPage
+All routes in `lib/config/routes/app_routes.dart`. Bottom-nav tabs use `StatefulShellRoute.indexedStack` (`app_shell.dart`); `activeTab` notifier lets the Kasir tab pause the camera.
+
+Tabs:
+- `/` → HomePage (Kasir: scanner + cart)
+- `/products` → ProductListPage (`?filter=low` = low-stock filter)
 - `/report` → SalesReportPage
+- `/kasbon` → DebtListPage
+- `/more` → MorePage (Lainnya: shop, printer, stock opname, backup)
+
+Full-screen (root navigator, no bottom bar):
+- `/checkout` → CheckoutPage (shows ReceiptSuccessView after payment)
+- `/transaction` → TransactionDetailPage (requires `extra: Transaction`)
+- `/products/add` → ProductFormPage (optional `extra: String` barcode)
+- `/products/edit/:id` → ProductFormPage (requires `extra: Product`)
+- `/kasbon/customer?name=…` → DebtCustomerPage
+- `/scanner` → ScannerPage (pops with scanned value)
+- `/stock-opname`, `/shop`, `/printer`
 
 ### TransactionBloc save flow
 After `SaveTransactionEvent` succeeds, bloc dispatches `LoadTransactionsEvent` to keep `TransactionLoaded` state alive for `SalesReportPage`.
+
+### Release signing
+Release builds are signed with `~/.donkap-keys/donkap-pos-release.jks` via `android/key.properties` (both gitignored). Losing the keystore means future APKs cannot update installed apps — keep a backup. Without `key.properties`, release falls back to debug signing.
 
 ## Build & Deploy
 ```bash

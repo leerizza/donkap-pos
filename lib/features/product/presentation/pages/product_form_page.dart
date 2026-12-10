@@ -1,0 +1,288 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/app_constants.dart';
+import '../../../../core/utils/app_formatters.dart';
+import '../../../../core/widgets/app_widgets.dart';
+import '../../domain/entities/product.dart';
+import '../bloc/product_bloc.dart';
+
+/// Add a product (no [product]) or edit an existing one.
+class ProductFormPage extends StatefulWidget {
+  final Product? product;
+  final String? initialBarcode;
+
+  const ProductFormPage({super.key, this.product, this.initialBarcode});
+
+  @override
+  State<ProductFormPage> createState() => _ProductFormPageState();
+}
+
+class _ProductFormPageState extends State<ProductFormPage> {
+  final _formKey = GlobalKey<FormState>();
+  late final _barcode =
+      TextEditingController(text: widget.product?.barcode ?? widget.initialBarcode);
+  late final _name = TextEditingController(text: widget.product?.name);
+  late final _price = TextEditingController(
+      text: _money(widget.product?.price));
+  late final _cost = TextEditingController(
+      text: _money(widget.product?.costPrice));
+  late final _stock = TextEditingController(
+      text: widget.product != null ? '${widget.product!.stock}' : '');
+  late String _category = widget.product?.category ?? '';
+
+  bool get _isEdit => widget.product != null;
+
+  static String _money(double? v) =>
+      v == null || v <= 0 ? '' : AppFormatters.number(v);
+
+  @override
+  void dispose() {
+    for (final c in [_barcode, _name, _price, _cost, _stock]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _scan() async {
+    final code = await context.push<String>('/scanner');
+    if (code != null && code.isNotEmpty) setState(() => _barcode.text = code);
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    final barcode = _barcode.text.trim();
+    final products = context.read<ProductBloc>().state.products;
+    final duplicate = barcode.isNotEmpty &&
+        products.any((p) => p.barcode == barcode && p.id != widget.product?.id);
+    if (duplicate) {
+      showAppSnack(context, 'Barcode $barcode sudah dipakai produk lain',
+          tone: Tone.danger);
+      return;
+    }
+
+    final product = Product(
+      id: widget.product?.id ?? const Uuid().v4(),
+      name: _name.text.trim(),
+      barcode: barcode,
+      price: AppFormatters.parseMoney(_price.text),
+      costPrice: AppFormatters.parseMoney(_cost.text),
+      stock: int.tryParse(_stock.text) ?? 0,
+      category: _category,
+    );
+    context
+        .read<ProductBloc>()
+        .add(_isEdit ? UpdateProduct(product) : AddProduct(product));
+    context.pop();
+  }
+
+  Future<void> _delete() async {
+    final ok = await showConfirmDialog(context,
+        title: 'Hapus produk?',
+        message: '"${widget.product!.name}" akan dihapus dari daftar produk.',
+        confirmLabel: 'Hapus',
+        destructive: true);
+    if (ok && mounted) {
+      context.read<ProductBloc>().add(DeleteProduct(widget.product!.id));
+      context.pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final price = AppFormatters.parseMoney(_price.text);
+    final cost = AppFormatters.parseMoney(_cost.text);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_isEdit ? 'Ubah Produk' : 'Produk Baru'),
+        actions: [
+          if (_isEdit)
+            IconButton(
+              tooltip: 'Hapus',
+              onPressed: _delete,
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: AppColors.danger),
+            ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            _section(
+              'Informasi produk',
+              Icons.inventory_2_rounded,
+              [
+                const FieldLabel('Nama produk'),
+                TextFormField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  decoration:
+                      const InputDecoration(hintText: 'cth. Indomie Goreng'),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Nama produk wajib diisi'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                const FieldLabel('Barcode', hint: 'opsional'),
+                TextFormField(
+                  controller: _barcode,
+                  decoration: InputDecoration(
+                    hintText: 'Scan atau ketik barcode',
+                    suffixIcon: IconButton(
+                      tooltip: 'Scan',
+                      onPressed: _scan,
+                      icon: const Icon(Icons.qr_code_scanner_rounded,
+                          color: AppColors.primary),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const FieldLabel('Kategori'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final c in {
+                      ...AppConstants.productCategories,
+                      if (_category.isNotEmpty) _category
+                    })
+                      ChoiceChip(
+                        label: Text(c),
+                        selected: _category == c,
+                        onSelected: (s) =>
+                            setState(() => _category = s ? c : ''),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _section(
+              'Harga',
+              Icons.sell_rounded,
+              [
+                const FieldLabel('Harga jual'),
+                TextFormField(
+                  controller: _price,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsInputFormatter()],
+                  decoration:
+                      const InputDecoration(hintText: '0', prefixText: 'Rp '),
+                  onChanged: (_) => setState(() {}),
+                  validator: (v) => AppFormatters.parseMoney(v ?? '') <= 0
+                      ? 'Harga jual wajib diisi'
+                      : null,
+                ),
+                const SizedBox(height: 16),
+                const FieldLabel('Harga modal', hint: 'untuk hitung untung'),
+                TextFormField(
+                  controller: _cost,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsInputFormatter()],
+                  decoration: const InputDecoration(
+                      hintText: 'Harga beli per pcs', prefixText: 'Rp '),
+                  onChanged: (_) => setState(() {}),
+                ),
+                if (price > 0 && cost > 0) ...[
+                  const SizedBox(height: 12),
+                  _MarginPreview(price: price, cost: cost),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            _section(
+              'Stok',
+              Icons.warehouse_rounded,
+              [
+                FieldLabel(_isEdit ? 'Jumlah stok' : 'Stok awal'),
+                TextFormField(
+                  controller: _stock,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration:
+                      const InputDecoration(hintText: '0', suffixText: 'pcs'),
+                ),
+                if (_isEdit) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                      'Untuk koreksi stok dengan alasan (rusak/hilang), pakai Stock Opname.',
+                      style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: BottomActionBar(
+        child: FilledButton.icon(
+          onPressed: _save,
+          icon: const Icon(Icons.check_rounded),
+          label: Text(_isEdit ? 'Simpan Perubahan' : 'Simpan Produk'),
+        ),
+      ),
+    );
+  }
+
+  Widget _section(String title, IconData icon, List<Widget> children) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            IconBox(icon, size: 32),
+            const SizedBox(width: 10),
+            Text(title,
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _MarginPreview extends StatelessWidget {
+  final double price;
+  final double cost;
+
+  const _MarginPreview({required this.price, required this.cost});
+
+  @override
+  Widget build(BuildContext context) {
+    final margin = price - cost;
+    final pct = margin / price * 100;
+    final tone = margin > 0 ? Tone.success : Tone.danger;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tone.soft,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        children: [
+          Icon(margin > 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+              color: tone.color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+                margin > 0 ? 'Untung per pcs' : 'Rugi per pcs',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: tone.color)),
+          ),
+          Text('${AppFormatters.rupiah(margin.abs())} (${pct.toStringAsFixed(0)}%)',
+              style: TextStyle(fontWeight: FontWeight.w800, color: tone.color)),
+        ],
+      ),
+    );
+  }
+}

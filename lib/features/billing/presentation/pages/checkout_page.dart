@@ -1,21 +1,22 @@
-import 'package:billing_app/core/widgets/primary_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/data/hive_database.dart';
-import '../../../product/domain/entities/product.dart';
-import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/app_formatters.dart';
+import '../../../../core/widgets/app_widgets.dart';
+import '../../../debt/domain/entities/debt.dart';
+import '../../../debt/presentation/bloc/debt_bloc.dart';
+import '../../../product/presentation/stock_sync.dart';
 import '../../../shop/presentation/bloc/shop_bloc.dart';
 import '../../../transaction/domain/entities/transaction.dart';
 import '../../../transaction/domain/entities/transaction_item.dart';
 import '../../../transaction/presentation/bloc/transaction_bloc.dart';
 import '../bloc/billing_bloc.dart';
+import 'receipt_page.dart';
 
 class CheckoutPage extends StatefulWidget {
   const CheckoutPage({super.key});
@@ -25,19 +26,34 @@ class CheckoutPage extends StatefulWidget {
 }
 
 class _CheckoutPageState extends State<CheckoutPage> {
-  PaymentMethod _paymentMethod = PaymentMethod.cash;
-  final _cashController = TextEditingController();
-  final _discountController = TextEditingController();
-  double _cashReceived = 0;
-  DiscountType _discountType = DiscountType.nominal;
+  PaymentMethod _method = PaymentMethod.cash;
+  final _cashCtrl = TextEditingController();
+  final _discountCtrl = TextEditingController();
+  final _customerCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  double _cash = 0;
+  bool _showDiscount = false;
+  bool _showItems = false;
+  Transaction? _completed;
 
-  static final _fmt =
-      NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+  @override
+  void initState() {
+    super.initState();
+    final billing = context.read<BillingBloc>().state;
+    if (billing.discountInput > 0) {
+      _showDiscount = true;
+      _discountCtrl.text = billing.discountType == DiscountType.nominal
+          ? AppFormatters.number(billing.discountInput)
+          : billing.discountInput.toStringAsFixed(0);
+    }
+  }
 
   @override
   void dispose() {
-    _cashController.dispose();
-    _discountController.dispose();
+    _cashCtrl.dispose();
+    _discountCtrl.dispose();
+    _customerCtrl.dispose();
+    _phoneCtrl.dispose();
     super.dispose();
   }
 
@@ -48,149 +64,121 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return 'INV-${counter.toString().padLeft(4, '0')}';
   }
 
-  void _onClearCart(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Batalkan Transaksi?'),
-        content: const Text(
-            'Semua item di keranjang akan dihapus. Lanjutkan?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Tidak'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              context.read<BillingBloc>().add(ClearCartEvent());
-              context.go('/');
-            },
-            child: const Text('Ya, Batalkan',
-                style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
+  String? _blockReason(BillingState billing) {
+    if (billing.cartItems.isEmpty) return 'Keranjang kosong';
+    if (_method == PaymentMethod.cash && _cash < billing.totalAmount) {
+      return _cash == 0 ? 'Isi uang diterima' : 'Uang diterima kurang';
+    }
+    if (_method == PaymentMethod.kasbon && _customerCtrl.text.trim().isEmpty) {
+      return 'Isi nama pelanggan';
+    }
+    return null;
   }
 
-  void _confirmCheckout(BuildContext context, BillingState billingState) {
-    if (_paymentMethod == PaymentMethod.cash &&
-        _cashReceived < billingState.totalAmount) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Uang diterima kurang dari total belanja'),
-          backgroundColor: Colors.red));
-      return;
-    }
+  void _setCash(double value) {
+    setState(() => _cash = value);
+    _cashCtrl.text = value == 0 ? '' : AppFormatters.number(value);
+  }
 
-    final shopState = context.read<ShopBloc>().state;
-    final invoiceNumber = _nextInvoiceNumber();
-    final now = DateTime.now();
-    final change = _paymentMethod == PaymentMethod.cash
-        ? (_cashReceived - billingState.totalAmount).clamp(0.0, double.infinity)
-        : 0.0;
+  void _applyDiscount(DiscountType type) {
+    final raw = type == DiscountType.nominal
+        ? AppFormatters.parseMoney(_discountCtrl.text)
+        : (double.tryParse(_discountCtrl.text) ?? 0).clamp(0, 100).toDouble();
+    context.read<BillingBloc>().add(ApplyDiscountEvent(raw, type));
+  }
 
-    final transaction = Transaction(
+  void _complete(BillingState billing) {
+    final isCash = _method == PaymentMethod.cash;
+    final customer = _customerCtrl.text.trim();
+    final tx = Transaction(
       id: const Uuid().v4(),
-      invoiceNumber: invoiceNumber,
-      createdAt: now,
-      items: billingState.cartItems
-          .map((item) => TransactionItem(
-                productId: item.product.id,
-                productName: item.product.name,
-                price: item.product.price,
-                quantity: item.quantity,
-                total: item.total,
+      invoiceNumber: _nextInvoiceNumber(),
+      createdAt: DateTime.now(),
+      items: billing.cartItems
+          .map((c) => TransactionItem(
+                productId: c.product.id,
+                productName: c.product.name,
+                price: c.product.price,
+                quantity: c.quantity,
+                total: c.total,
+                costPrice: c.product.costPrice,
               ))
           .toList(),
-      totalAmount: billingState.totalAmount,
-      paymentMethod: _paymentMethod,
-      cashReceived: _cashReceived,
-      discountAmount: billingState.discountAmount,
+      totalAmount: billing.totalAmount,
+      paymentMethod: _method,
+      cashReceived: isCash ? _cash : 0,
+      discountAmount: billing.discountAmount,
+      customerName: _method == PaymentMethod.kasbon ? customer : '',
     );
 
-    for (final cartItem in billingState.cartItems) {
-      final newStock = (cartItem.product.stock - cartItem.quantity)
-          .clamp(0, double.maxFinite.toInt());
-      context.read<ProductBloc>().add(UpdateProduct(Product(
-        id: cartItem.product.id,
-        name: cartItem.product.name,
-        barcode: cartItem.product.barcode,
-        price: cartItem.product.price,
-        stock: newStock,
-        category: cartItem.product.category,
-      )));
+    applyStockDelta(context,
+        {for (final c in billing.cartItems) c.product.id: -c.quantity});
+    context.read<TransactionBloc>().add(SaveTransactionEvent(tx));
+    if (_method == PaymentMethod.kasbon) {
+      context.read<DebtBloc>().add(AddDebt(Debt(
+            id: const Uuid().v4(),
+            customerName: customer,
+            phone: _phoneCtrl.text.trim(),
+            amount: tx.totalAmount,
+            note: 'Belanja ${tx.invoiceNumber}',
+            createdAt: tx.createdAt,
+            transactionId: tx.id,
+          )));
     }
-
-    context.read<TransactionBloc>().add(SaveTransactionEvent(transaction));
     context.read<BillingBloc>().add(ClearCartEvent());
-
-    _showSuccessSheet(context, transaction, shopState, change);
+    HapticFeedback.mediumImpact();
+    setState(() => _completed = tx);
   }
 
-  void _showSuccessSheet(BuildContext context, Transaction transaction,
-      ShopState shopState, double change) {
-    showModalBottomSheet(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+  @override
+  Widget build(BuildContext context) {
+    if (_completed != null) {
+      return ReceiptSuccessView(transaction: _completed!);
+    }
+
+    return BlocBuilder<BillingBloc, BillingState>(
+      builder: (context, billing) {
+        final block = _blockReason(billing);
+        return Scaffold(
+          appBar: AppBar(title: const Text('Pembayaran')),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: [
+              _totalCard(billing),
+              const SizedBox(height: 12),
+              _itemsCard(billing),
+              const SizedBox(height: 12),
+              _discountCard(billing),
+              const SizedBox(height: 20),
+              const SectionTitle('Metode pembayaran'),
+              _methodGrid(),
+              const SizedBox(height: 12),
+              _methodDetail(billing),
+            ],
+          ),
+          bottomNavigationBar: BottomActionBar(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.check_circle, color: Colors.green, size: 56),
-                const SizedBox(height: 12),
-                const Text('Transaksi Berhasil',
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text(
-                  _fmt.format(transaction.totalAmount),
-                  style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.green),
-                ),
-                if (transaction.invoiceNumber.isNotEmpty)
-                  Text(transaction.invoiceNumber,
-                      style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey,
-                          fontFamily: 'monospace')),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () =>
-                        _shareDigitalReceipt(transaction, shopState, change),
-                    icon: const Icon(Icons.share_outlined),
-                    label: const Text('Bagikan Struk Digital'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
+                if (block != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(block,
+                        style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.muted)),
                   ),
-                ),
-                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      context.go('/');
-                    },
+                  child: FilledButton.icon(
+                    onPressed: block == null ? () => _complete(billing) : null,
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: const Text('Selesai'),
+                        minimumSize: const Size(0, 56)),
+                    icon: const Icon(Icons.check_circle_rounded),
+                    label: Text(_method == PaymentMethod.kasbon
+                        ? 'Catat sebagai Kasbon'
+                        : 'Selesaikan Pembayaran'),
                   ),
                 ),
               ],
@@ -201,541 +189,470 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
-  Future<void> _shareDigitalReceipt(
-      Transaction transaction, ShopState shopState, double change) async {
-    final shop = shopState is ShopLoaded ? shopState.shop : null;
-    final dateStr =
-        DateFormat('dd/MM/yyyy HH:mm').format(transaction.createdAt);
-    final sep = '─' * 32;
-
-    final buf = StringBuffer();
-    if (shop != null && shop.name.isNotEmpty) {
-      buf.writeln('🧾 *${shop.name.toUpperCase()}*');
-      if (shop.addressLine1.isNotEmpty) buf.writeln(shop.addressLine1);
-      if (shop.addressLine2.isNotEmpty) buf.writeln(shop.addressLine2);
-      if (shop.phoneNumber.isNotEmpty) buf.writeln(shop.phoneNumber);
-    }
-    buf.writeln(sep);
-    if (transaction.invoiceNumber.isNotEmpty) {
-      buf.writeln('No: ${transaction.invoiceNumber}');
-    }
-    buf.writeln(dateStr);
-    buf.writeln(sep);
-
-    for (final item in transaction.items) {
-      final itemTotal = _fmt.format(item.total);
-      buf.writeln('${item.quantity}x ${item.productName}');
-      buf.writeln('   ${_fmt.format(item.price)} x ${item.quantity} = $itemTotal');
-    }
-
-    buf.writeln(sep);
-    if (transaction.discountAmount > 0) {
-      final subtotal = transaction.totalAmount + transaction.discountAmount;
-      buf.writeln('Subtotal : ${_fmt.format(subtotal)}');
-      buf.writeln('Diskon   : -${_fmt.format(transaction.discountAmount)}');
-    }
-    buf.writeln('*TOTAL: ${_fmt.format(transaction.totalAmount)}*');
-    final methodLabel = switch (transaction.paymentMethod) {
-      PaymentMethod.cash => 'Tunai',
-      PaymentMethod.transfer => 'Transfer',
-      PaymentMethod.qris => 'QRIS',
-    };
-    buf.writeln('Pembayaran: $methodLabel');
-    if (transaction.paymentMethod == PaymentMethod.cash) {
-      buf.writeln('Diterima : ${_fmt.format(transaction.cashReceived)}');
-      buf.writeln('*Kembalian: ${_fmt.format(change)}*');
-    }
-    buf.writeln(sep);
-    if (shop != null && shop.footerText.isNotEmpty) {
-      buf.writeln(shop.footerText);
-    }
-
-    await Share.share(buf.toString(), subject: 'Struk ${transaction.invoiceNumber}');
+  Widget _totalCard(BillingState billing) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.primary, AppColors.primaryDark],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Total bayar · ${billing.itemCount} barang',
+              style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(AppFormatters.rupiah(billing.totalAmount),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5)),
+          ),
+          if (billing.discountAmount > 0) ...[
+            const SizedBox(height: 6),
+            Row(children: [
+              Text(AppFormatters.rupiah(billing.subtotal),
+                  style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                      decoration: TextDecoration.lineThrough,
+                      decorationColor: Colors.white70)),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                    'Hemat ${AppFormatters.rupiah(billing.discountAmount)}',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ],
+        ],
+      ),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    const borderColor = Color(0xFFE5E5EA);
-
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _onClearCart(context);
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Checkout',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-          centerTitle: true,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            icon: Icon(Icons.chevron_left,
-                size: 28, color: Theme.of(context).primaryColor),
-            onPressed: () => _onClearCart(context),
+  Widget _itemsCard(BillingState billing) {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          InkWell(
+            onTap: () => setState(() => _showItems = !_showItems),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(children: [
+                const IconBox(Icons.receipt_long_rounded, size: 36),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('Rincian belanja (${billing.cartItems.length})',
+                      style: const TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w700)),
+                ),
+                AnimatedRotation(
+                  turns: _showItems ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const Icon(Icons.expand_more_rounded,
+                      color: AppColors.muted),
+                ),
+              ]),
+            ),
           ),
-        ),
-        body: BlocConsumer<BillingBloc, BillingState>(
-          listener: (context, state) {
-            if (state.printSuccess) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('Struk berhasil dicetak'),
-                  backgroundColor: Colors.green));
-            }
-          },
-          builder: (context, billingState) {
-            return BlocBuilder<ShopBloc, ShopState>(
-              builder: (context, shopState) {
-                String upiId = '';
-                if (shopState is ShopLoaded) {
-                  upiId = shopState.shop.upiId;
-                }
-
-                final double change = _paymentMethod == PaymentMethod.cash
-                    ? (_cashReceived - billingState.totalAmount)
-                        .clamp(0.0, double.infinity)
-                    : 0.0;
-
-                return Column(
-                  children: [
-                    // Cart items table
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 16),
-                        child: Column(
-                          children: [
-                            Container(
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: borderColor),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                        Colors.black.withValues(alpha: 0.05),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  )
-                                ],
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 200),
+            crossFadeState: _showItems
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            firstChild: const SizedBox(width: double.infinity),
+            secondChild: Column(
+              children: [
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                  child: Column(
+                    children: [
+                      for (final c in billing.cartItems)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 32,
+                                child: Text('${c.quantity}×',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.muted)),
                               ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Table(
-                                  border: const TableBorder(
-                                    horizontalInside:
-                                        BorderSide(color: borderColor),
-                                    bottom: BorderSide(color: borderColor),
-                                  ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    TableRow(
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFFF8FAFC),
-                                        border: Border(
-                                            bottom: BorderSide(
-                                                color: borderColor)),
-                                      ),
-                                      children: [
-                                        _buildHeaderCell(
-                                            'Produk', TextAlign.left),
-                                        _buildHeaderCell(
-                                            'Harga', TextAlign.right),
-                                        _buildHeaderCell(
-                                            'Total', TextAlign.right),
-                                      ],
-                                    ),
-                                    ...billingState.cartItems.map((item) {
-                                      return TableRow(
-                                        children: [
-                                          _buildDataCell(
-                                              '${item.quantity} x ${item.product.name}',
-                                              TextAlign.left),
-                                          _buildDataCell(
-                                              _fmt.format(item.product.price),
-                                              TextAlign.right,
-                                              isSubtitle: true),
-                                          _buildDataCell(
-                                              _fmt.format(item.total),
-                                              TextAlign.right,
-                                              isBold: true),
-                                        ],
-                                      );
-                                    }),
+                                    Text(c.product.name,
+                                        style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.ink)),
+                                    Text(AppFormatters.rupiah(c.product.price),
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.muted)),
                                   ],
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 200),
-                          ],
+                              Text(AppFormatters.rupiah(c.total),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.ink)),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                    // Bottom Bar
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(24)),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.07),
-                            blurRadius: 10,
-                            offset: const Offset(0, -4),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Payment method toggle
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _PaymentMethodButton(
-                                        label: 'Tunai',
-                                        icon: Icons.payments_outlined,
-                                        selected: _paymentMethod ==
-                                            PaymentMethod.cash,
-                                        onTap: () => setState(() {
-                                          _paymentMethod = PaymentMethod.cash;
-                                        }),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: _PaymentMethodButton(
-                                        label: 'Transfer',
-                                        icon: Icons.account_balance_outlined,
-                                        selected: _paymentMethod ==
-                                            PaymentMethod.transfer,
-                                        onTap: () => setState(() {
-                                          _paymentMethod = PaymentMethod.transfer;
-                                        }),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: _PaymentMethodButton(
-                                        label: 'QRIS',
-                                        icon: Icons.qr_code_outlined,
-                                        selected: _paymentMethod ==
-                                            PaymentMethod.qris,
-                                        onTap: () => setState(() {
-                                          _paymentMethod = PaymentMethod.qris;
-                                        }),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-
-                                // Discount section
-                                _DiscountSection(
-                                  controller: _discountController,
-                                  discountType: _discountType,
-                                  onTypeChanged: (type) {
-                                    setState(() => _discountType = type);
-                                    final input = double.tryParse(_discountController.text) ?? 0;
-                                    context.read<BillingBloc>().add(ApplyDiscountEvent(input, type));
-                                  },
-                                  onValueChanged: (val) {
-                                    context.read<BillingBloc>().add(ApplyDiscountEvent(val, _discountType));
-                                  },
-                                ),
-                                const SizedBox(height: 12),
-
-                                // Cash input or QRIS
-                                if (_paymentMethod == PaymentMethod.cash) ...[
-                                  TextFormField(
-                                    controller: _cashController,
-                                    keyboardType: TextInputType.number,
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.digitsOnly
-                                    ],
-                                    decoration: const InputDecoration(
-                                      labelText: 'Uang Diterima',
-                                      prefixText: 'Rp ',
-                                      prefixStyle: TextStyle(
-                                          fontWeight: FontWeight.w600),
-                                    ),
-                                    onChanged: (v) => setState(() {
-                                      _cashReceived =
-                                          double.tryParse(v) ?? 0;
-                                    }),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text('Kembalian',
-                                          style: TextStyle(
-                                              color: Colors.grey[600],
-                                              fontSize: 14)),
-                                      Text(
-                                        _fmt.format(change),
-                                        style: TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold,
-                                          color: change >= 0
-                                              ? Colors.green[700]
-                                              : Colors.red,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ] else if (upiId.isNotEmpty) ...[
-                                  Center(
-                                    child: Column(
-                                      children: [
-                                        const Text('Scan QRIS untuk Bayar',
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.w600)),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Total: ${_fmt.format(billingState.totalAmount)}',
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.grey[600]),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        SizedBox(
-                                          width: 160,
-                                          height: 160,
-                                          child: PrettyQrView.data(
-                                            data: upiId,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Masukkan jumlah di aplikasi pembayaran',
-                                          style: TextStyle(
-                                              fontSize: 10,
-                                              color: Colors.grey[500]),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-
-                                const SizedBox(height: 8),
-                                // Subtotal & discount summary
-                                if (billingState.discountAmount > 0) ...[
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text('Subtotal', style: TextStyle(fontSize: 13, color: Colors.grey[600])),
-                                      Text(_fmt.format(billingState.subtotal), style: TextStyle(fontSize: 13, color: Colors.grey[600])),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text('Diskon', style: TextStyle(fontSize: 13, color: Colors.red[400])),
-                                      Text('-${_fmt.format(billingState.discountAmount)}', style: TextStyle(fontSize: 13, color: Colors.red[400])),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                ],
-                                // Grand Total
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text('GRAND TOTAL',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.grey[400],
-                                          letterSpacing: 1.2,
-                                        )),
-                                    Text(
-                                      _fmt.format(billingState.totalAmount),
-                                      style: const TextStyle(
-                                        fontSize: 24,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: -0.5,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Print button
-                          PrimaryButton(
-                            onPressed: () {
-                              if (shopState is ShopLoaded) {
-                                context.read<BillingBloc>().add(
-                                    PrintReceiptEvent(
-                                        shopName: shopState.shop.name,
-                                        address1: shopState.shop.addressLine1,
-                                        address2: shopState.shop.addressLine2,
-                                        phone: shopState.shop.phoneNumber,
-                                        footer: shopState.shop.footerText,
-                                        paymentMethod: switch (_paymentMethod) {
-                                          PaymentMethod.cash => 'Tunai',
-                                          PaymentMethod.transfer => 'Transfer',
-                                          PaymentMethod.qris => 'QRIS',
-                                        },
-                                        cashReceived: _cashReceived,
-                                        change: change,
-                                        discountAmount: billingState.discountAmount));
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'Data toko belum diisi'),
-                                        backgroundColor: Colors.red));
-                              }
-                            },
-                            label: 'Cetak Struk',
-                            icon: Icons.print,
-                            isLoading: billingState.isPrinting,
-                          ),
-
-                          // Confirm button
-                          Padding(
-                            padding: const EdgeInsets.only(
-                                left: 20, right: 20, bottom: 8),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: billingState.cartItems.isEmpty
-                                    ? null
-                                    : () => _confirmCheckout(
-                                        context, billingState),
-                                icon: const Icon(Icons.check_circle_outline),
-                                label: const Text('Konfirmasi Pembayaran'),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 14),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(12)),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+  Widget _discountCard(BillingState billing) {
+    if (!_showDiscount) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => setState(() => _showDiscount = true),
+          icon: const Icon(Icons.local_offer_outlined, size: 18),
+          label: const Text('Tambah diskon'),
+        ),
+      );
+    }
+    final isPercent = billing.discountType == DiscountType.percent;
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Expanded(
+              child: Text('Diskon',
+                  style:
+                      TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Hapus diskon',
+              onPressed: () {
+                _discountCtrl.clear();
+                context
+                    .read<BillingBloc>()
+                    .add(const ApplyDiscountEvent(0, DiscountType.nominal));
+                setState(() => _showDiscount = false);
+              },
+              icon: const Icon(Icons.close_rounded, color: AppColors.muted),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _discountCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    if (isPercent)
+                      FilteringTextInputFormatter.digitsOnly
+                    else
+                      ThousandsInputFormatter()
                   ],
-                );
+                  decoration: InputDecoration(
+                    hintText: '0',
+                    prefixText: isPercent ? null : 'Rp ',
+                    suffixText: isPercent ? '%' : null,
+                  ),
+                  onChanged: (_) => _applyDiscount(billing.discountType),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SegmentedButton<DiscountType>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: WidgetStatePropertyAll(Size(48, 48))),
+                segments: const [
+                  ButtonSegment(value: DiscountType.nominal, label: Text('Rp')),
+                  ButtonSegment(value: DiscountType.percent, label: Text('%')),
+                ],
+                selected: {billing.discountType},
+                onSelectionChanged: (s) {
+                  _discountCtrl.clear();
+                  context
+                      .read<BillingBloc>()
+                      .add(ApplyDiscountEvent(0, s.first));
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _methodGrid() {
+    const methods = [
+      (PaymentMethod.cash, Icons.payments_rounded),
+      (PaymentMethod.qris, Icons.qr_code_2_rounded),
+      (PaymentMethod.transfer, Icons.account_balance_rounded),
+      (PaymentMethod.kasbon, Icons.menu_book_rounded),
+    ];
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 2.9,
+      children: [
+        for (final (m, icon) in methods)
+          _MethodTile(
+            label: m.label,
+            icon: icon,
+            selected: _method == m,
+            onTap: () => setState(() => _method = m),
+          ),
+      ],
+    );
+  }
+
+  Widget _methodDetail(BillingState billing) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      child: switch (_method) {
+        PaymentMethod.cash => _cashSection(billing),
+        PaymentMethod.qris => _qrisSection(billing),
+        PaymentMethod.transfer => const InfoBanner(
+            key: ValueKey('transfer'),
+            icon: Icons.info_outline_rounded,
+            tone: Tone.info,
+            message:
+                'Pastikan uang transfer sudah masuk ke rekening sebelum menyelesaikan.',
+          ),
+        PaymentMethod.kasbon => _kasbonSection(),
+      },
+    );
+  }
+
+  List<double> _quickCash(double total) {
+    final options = <double>{total};
+    for (final d in [5000, 10000, 20000, 50000, 100000]) {
+      final v = (total / d).ceil() * d.toDouble();
+      if (v > total) options.add(v);
+    }
+    return options.take(5).toList();
+  }
+
+  Widget _cashSection(BillingState billing) {
+    final total = billing.totalAmount;
+    final diff = _cash - total;
+    return Column(
+      key: const ValueKey('cash'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _cashCtrl,
+          keyboardType: TextInputType.number,
+          inputFormatters: [ThousandsInputFormatter()],
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          decoration: const InputDecoration(
+            labelText: 'Uang diterima',
+            prefixText: 'Rp ',
+            prefixStyle: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink),
+          ),
+          onChanged: (v) => setState(() => _cash = AppFormatters.parseMoney(v)),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, v) in _quickCash(total).indexed)
+              ActionChip(
+                label: Text(i == 0 ? 'Uang pas' : AppFormatters.rupiah(v)),
+                onPressed: () => _setCash(v),
+                backgroundColor:
+                    _cash == v ? AppColors.primarySoft : AppColors.surface,
+                side: BorderSide(
+                    color: _cash == v ? AppColors.primary : AppColors.border),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (_cash > 0)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: diff >= 0 ? AppColors.successSoft : AppColors.dangerSoft,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                    diff >= 0
+                        ? Icons.check_circle_rounded
+                        : Icons.error_rounded,
+                    color: diff >= 0 ? AppColors.success : AppColors.danger),
+                const SizedBox(width: 10),
+                Text(diff >= 0 ? 'Kembalian' : 'Kurang',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color:
+                            diff >= 0 ? AppColors.success : AppColors.danger)),
+                const Spacer(),
+                Text(AppFormatters.rupiah(diff.abs()),
+                    style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color:
+                            diff >= 0 ? AppColors.success : AppColors.danger)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _qrisSection(BillingState billing) {
+    return BlocBuilder<ShopBloc, ShopState>(
+      key: const ValueKey('qris'),
+      builder: (context, state) {
+        final qris = state is ShopLoaded ? state.shop.upiId : '';
+        if (qris.isEmpty) {
+          return const InfoBanner(
+            icon: Icons.qr_code_2_rounded,
+            tone: Tone.warning,
+            message:
+                'Kode QRIS toko belum diatur. Atur di Lainnya → Info Toko agar QR muncul di sini.',
+          );
+        }
+        return AppCard(
+          child: Column(
+            children: [
+              const Text('Minta pelanggan scan QRIS ini',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: SizedBox(
+                    width: 180, height: 180, child: PrettyQrView.data(data: qris)),
+              ),
+              const SizedBox(height: 10),
+              Text('Nominal: ${AppFormatters.rupiah(billing.totalAmount)}',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              const Text('Pelanggan memasukkan nominal di aplikasinya',
+                  style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _kasbonSection() {
+    final customers = context
+        .read<DebtBloc>()
+        .state
+        .customers
+        .map((c) => (c.name, c.phone))
+        .toList();
+    return Column(
+      key: const ValueKey('kasbon'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Autocomplete<(String, String)>(
+          optionsBuilder: (v) {
+            final q = v.text.trim().toLowerCase();
+            if (q.isEmpty) return const Iterable.empty();
+            return customers.where((c) => c.$1.toLowerCase().contains(q));
+          },
+          displayStringForOption: (c) => c.$1,
+          onSelected: (c) {
+            _customerCtrl.text = c.$1;
+            if (c.$2.isNotEmpty) _phoneCtrl.text = c.$2;
+            setState(() {});
+          },
+          fieldViewBuilder: (context, ctrl, focus, onSubmit) {
+            return TextField(
+              controller: ctrl,
+              focusNode: focus,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Nama pelanggan',
+                prefixIcon: Icon(Icons.person_rounded),
+              ),
+              onChanged: (v) {
+                _customerCtrl.text = v;
+                setState(() {});
               },
             );
           },
         ),
-      ),
-    );
-  }
-
-  Widget _buildHeaderCell(String text, TextAlign align) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      child: Text(
-        text.toUpperCase(),
-        textAlign: align,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 1,
-          color: Colors.grey,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDataCell(String text, TextAlign align,
-      {bool isBold = false, bool isSubtitle = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-      child: Text(
-        text,
-        textAlign: align,
-        style: TextStyle(
-          fontSize: isSubtitle ? 12 : 14,
-          fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-          color: isSubtitle ? Colors.grey[500] : Colors.black87,
-        ),
-      ),
-    );
-  }
-}
-
-class _DiscountSection extends StatelessWidget {
-  final TextEditingController controller;
-  final DiscountType discountType;
-  final ValueChanged<DiscountType> onTypeChanged;
-  final ValueChanged<double> onValueChanged;
-
-  const _DiscountSection({
-    required this.controller,
-    required this.discountType,
-    required this.onTypeChanged,
-    required this.onValueChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).primaryColor;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: TextFormField(
-            controller: controller,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]'))],
-            decoration: InputDecoration(
-              labelText: 'Diskon',
-              prefixText: discountType == DiscountType.nominal ? 'Rp ' : '',
-              suffixText: discountType == DiscountType.percent ? '%' : '',
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            ),
-            onChanged: (v) => onValueChanged(double.tryParse(v) ?? 0),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _phoneCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            labelText: 'No. HP (opsional)',
+            prefixIcon: Icon(Icons.phone_rounded),
           ),
         ),
-        const SizedBox(width: 8),
-        GestureDetector(
-          onTap: () => onTypeChanged(
-            discountType == DiscountType.nominal ? DiscountType.percent : DiscountType.nominal,
-          ),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: color, width: 1.2),
-            ),
-            child: Text(
-              discountType == DiscountType.nominal ? 'Rp' : '%',
-              style: TextStyle(fontWeight: FontWeight.bold, color: color, fontSize: 14),
-            ),
-          ),
+        const SizedBox(height: 10),
+        const InfoBanner(
+          icon: Icons.menu_book_rounded,
+          tone: Tone.info,
+          message: 'Total belanja akan dicatat di menu Kasbon pelanggan ini.',
         ),
       ],
     );
   }
 }
 
-class _PaymentMethodButton extends StatelessWidget {
+class _MethodTile extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
-  const _PaymentMethodButton({
+  const _MethodTile({
     required this.label,
     required this.icon,
     required this.selected,
@@ -744,33 +661,43 @@ class _PaymentMethodButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).primaryColor;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding:
-            const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.1) : Colors.grey[100],
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? color : Colors.transparent,
-            width: 1.5,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      decoration: BoxDecoration(
+        color: selected ? AppColors.primarySoft : AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 1.6 : 1),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Icon(icon,
+                    size: 22,
+                    color: selected ? AppColors.primaryDark : AppColors.body),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(label,
+                      style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? AppColors.primaryDark
+                              : AppColors.ink)),
+                ),
+                if (selected)
+                  const Icon(Icons.check_circle_rounded,
+                      size: 18, color: AppColors.primary),
+              ],
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 18, color: selected ? color : Colors.grey[600]),
-            const SizedBox(width: 6),
-            Text(label,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: selected ? color : Colors.grey[600],
-                )),
-          ],
         ),
       ),
     );

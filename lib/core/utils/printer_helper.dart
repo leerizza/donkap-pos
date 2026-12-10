@@ -117,6 +117,8 @@ class PrinterHelper {
     double change = 0,
     double discountAmount = 0,
     double subtotal = 0,
+    DateTime? date,
+    String customerName = '',
   }) async {
     if (!_isConnected) return;
 
@@ -157,9 +159,13 @@ class PrinterHelper {
       bytes += EscPos.lineFeed;
     }
     String formattedDate =
-        DateFormat('dd-MM-yyyy HH:mm').format(DateTime.now());
+        DateFormat('dd-MM-yyyy HH:mm').format(date ?? DateTime.now());
     bytes += _textToBytes(formattedDate);
     bytes += EscPos.lineFeed;
+    if (customerName.isNotEmpty) {
+      bytes += _textToBytes('Pelanggan: $customerName');
+      bytes += EscPos.lineFeed;
+    }
 
     bytes += _textToBytes('--------------------------------');
     bytes += EscPos.lineFeed;

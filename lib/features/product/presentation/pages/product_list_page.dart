@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import '../bloc/product_bloc.dart';
-import '../../domain/entities/product.dart';
+
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_constants.dart';
-import '../../../../core/utils/app_validators.dart';
+import '../../../../core/utils/app_formatters.dart';
+import '../../../../core/widgets/app_widgets.dart';
+import '../../domain/entities/product.dart';
+import '../bloc/product_bloc.dart';
 
 class ProductListPage extends StatefulWidget {
   const ProductListPage({super.key});
@@ -15,539 +18,411 @@ class ProductListPage extends StatefulWidget {
 }
 
 class _ProductListPageState extends State<ProductListPage> {
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  bool _showLowStockOnly = false;
-  String? _selectedCategory;
-
-  static const int _lowStockThreshold = AppConstants.lowStockThreshold;
-
-  @override
-  void initState() {
-    super.initState();
-    _searchController.addListener(() {
-      setState(() {
-        _searchQuery = _searchController.text.toLowerCase();
-      });
-    });
-  }
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+  bool _lowOnly = false;
+  String? _category;
+  String? _appliedFilterParam;
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _scanQR(List<Product> products) async {
-    final barcode = await context.push<String>('/scanner');
-    if (barcode != null && barcode.isNotEmpty) {
-      final matchedProduct =
-          products.where((p) => p.barcode == barcode).firstOrNull;
-      if (matchedProduct != null) {
-        _searchController.text = matchedProduct.name;
-      } else {
-        _searchController.text =
-            barcode; // If not found, just put barcode in search
-      }
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final filter = GoRouterState.of(context).uri.queryParameters['filter'];
+    if (filter != _appliedFilterParam) {
+      _appliedFilterParam = filter;
+      if (filter == 'low') _lowOnly = true;
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final borderColor = Colors.grey[100]!;
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.chevron_left,
-              size: 28, color: Theme.of(context).primaryColor),
-          onPressed: () => context.pop(),
+  Future<void> _scan() async {
+    final barcode = await context.push<String>('/scanner');
+    if (barcode == null || barcode.isEmpty || !mounted) return;
+    final products = context.read<ProductBloc>().state.products;
+    final match = products.where((p) => p.barcode == barcode).firstOrNull;
+    if (match != null) {
+      _openActions(match);
+    } else {
+      final add = await showConfirmDialog(context,
+          title: 'Barcode belum terdaftar',
+          message: 'Barcode $barcode belum ada di daftar produk. Tambah sekarang?',
+          confirmLabel: 'Tambah');
+      if (add && mounted) context.push('/products/add', extra: barcode);
+    }
+  }
+
+  void _openActions(Product p) {
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(p.name,
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(
+                  '${AppFormatters.rupiah(p.price)} · Stok ${p.stock}'
+                  '${p.barcode.isNotEmpty ? ' · ${p.barcode}' : ''}',
+                  style: const TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 16),
+              MenuGroup(children: [
+                MenuTile(
+                  icon: Icons.add_box_rounded,
+                  tone: Tone.success,
+                  title: 'Tambah stok',
+                  subtitle: 'Barang baru datang',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _restock(p);
+                  },
+                ),
+                MenuTile(
+                  icon: Icons.edit_rounded,
+                  title: 'Ubah produk',
+                  subtitle: 'Nama, harga, kategori',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    context.push('/products/edit/${p.id}', extra: p);
+                  },
+                ),
+                MenuTile(
+                  icon: Icons.delete_outline_rounded,
+                  tone: Tone.danger,
+                  title: 'Hapus produk',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _delete(p);
+                  },
+                ),
+              ]),
+            ],
+          ),
         ),
-        title: const Text('Product Management',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.fact_check_outlined),
-            tooltip: 'Stock Opname',
-            onPressed: () => context.push('/stock-opname'),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Search Bar
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: BlocBuilder<ProductBloc, ProductState>(
-                builder: (context, state) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _searchController,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: InputDecoration(
-                            hintText: 'Scan or enter barcode',
-                            prefixIcon: Icon(
-                              Icons.search,
-                              color: Colors.grey[400],
-                            ),
-                          ),
-                          validator:
-                              AppValidators.required('Please enter a barcode'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryColor.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: IconButton(
-                          icon: const Icon(Icons.qr_code_scanner,
-                              color: AppTheme.primaryColor),
-                          onPressed: () => _scanQR(state.products),
-                          padding: const EdgeInsets.all(15),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  const Text('Tap the icon to open camera scanner',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF4C669A))),
-                ],
-              );
-            }),
-          ),
-
-          Expanded(
-            child: BlocConsumer<ProductBloc, ProductState>(
-              listener: (context, state) {
-                if (state.status == ProductStatus.success &&
-                    state.message != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                        content: Text(state.message!),
-                        backgroundColor: Colors.green),
-                  );
-                } else if (state.status == ProductStatus.error &&
-                    state.message != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                        content: Text(state.message!),
-                        backgroundColor: Colors.red),
-                  );
-                }
-              },
-              builder: (context, state) {
-                if (state.status == ProductStatus.loading &&
-                    state.products.isEmpty) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (state.products.isEmpty) {
-                  if (state.status == ProductStatus.error) {
-                    return Center(child: Text('Error: ${state.message}'));
-                  }
-                  return const Center(
-                      child: Text('No products found. Add some!'));
-                }
-
-                final lowStockCount = state.products
-                    .where((p) => p.stock <= _lowStockThreshold)
-                    .length;
-
-                // Reset filter if no low-stock products remain (chip will be hidden)
-                if (lowStockCount == 0 && _showLowStockOnly) {
-                  WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => setState(() => _showLowStockOnly = false));
-                }
-
-                final availableCategories = state.products
-                    .map((p) => p.category)
-                    .where((c) => c.isNotEmpty)
-                    .toSet()
-                    .toList()
-                  ..sort();
-
-                var filteredProducts = state.products
-                    .where((product) =>
-                        product.name.toLowerCase().contains(_searchQuery) ||
-                        product.barcode.toLowerCase().contains(_searchQuery))
-                    .toList();
-
-                if (_selectedCategory != null) {
-                  filteredProducts = filteredProducts
-                      .where((p) => p.category == _selectedCategory)
-                      .toList();
-                }
-
-                if (_showLowStockOnly) {
-                  filteredProducts = filteredProducts
-                      .where((p) => p.stock <= _lowStockThreshold)
-                      .toList();
-                }
-
-                if (filteredProducts.isEmpty) {
-                  return Center(
-                      child: Text(_showLowStockOnly
-                          ? 'Tidak ada produk dengan stok menipis.'
-                          : 'No products match your search.'));
-                }
-
-                return Column(
-                  children: [
-                    // Category filter chips
-                    if (availableCategories.isNotEmpty)
-                      SizedBox(
-                        height: 44,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: FilterChip(
-                                label: const Text('Semua',
-                                    style: TextStyle(fontSize: 12)),
-                                selected: _selectedCategory == null,
-                                onSelected: (_) =>
-                                    setState(() => _selectedCategory = null),
-                              ),
-                            ),
-                            ...availableCategories.map((cat) => Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: FilterChip(
-                                    label: Text(cat,
-                                        style: const TextStyle(fontSize: 12)),
-                                    selected: _selectedCategory == cat,
-                                    onSelected: (_) => setState(() =>
-                                        _selectedCategory =
-                                            _selectedCategory == cat
-                                                ? null
-                                                : cat),
-                                  ),
-                                )),
-                          ],
-                        ),
-                      ),
-
-                    // Low stock filter chip
-                    if (lowStockCount > 0)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 4),
-                        child: Row(
-                          children: [
-                            FilterChip(
-                              label: Text(
-                                  'Stok Menipis ($lowStockCount)',
-                                  style: const TextStyle(fontSize: 12)),
-                              selected: _showLowStockOnly,
-                              selectedColor:
-                                  Colors.red.withValues(alpha: 0.15),
-                              checkmarkColor: Colors.red,
-                              labelStyle: TextStyle(
-                                color: _showLowStockOnly
-                                    ? Colors.red
-                                    : Colors.black87,
-                              ),
-                              onSelected: (val) =>
-                                  setState(() => _showLowStockOnly = val),
-                            ),
-                          ],
-                        ),
-                      ),
-                    Expanded(
-                      child: ListView.separated(
-                        padding: const EdgeInsets.only(
-                            left: 16, right: 16, top: 8, bottom: 100),
-                        itemCount: filteredProducts.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final product = filteredProducts[index];
-                          final stockColor = _stockColor(product.stock);
-                          return Container(
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: product.stock <= _lowStockThreshold
-                                    ? Colors.red.withValues(alpha: 0.3)
-                                    : borderColor,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                    color: Colors.black12,
-                                    blurRadius: 4,
-                                    offset: Offset(0, 2))
-                              ],
-                            ),
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              mainAxisAlignment:
-                                  MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        product.name,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 16),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'Rp ${product.price.toStringAsFixed(2)}',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w500,
-                                            color: Colors.grey[600]),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 3),
-                                            decoration: BoxDecoration(
-                                              color: stockColor
-                                                  .withValues(alpha: 0.12),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  Icons.inventory_2_outlined,
-                                                  size: 12,
-                                                  color: stockColor,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  'Stok: ${product.stock}',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: stockColor,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          if (product.stock <= _lowStockThreshold)
-                                            Text(
-                                              product.stock <= 0
-                                                  ? 'Habis!'
-                                                  : 'Menipis!',
-                                              style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Colors.red,
-                                                  fontWeight: FontWeight.bold),
-                                            ),
-                                          if (product.category.isNotEmpty)
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 3),
-                                              decoration: BoxDecoration(
-                                                color: Colors.indigo
-                                                    .withValues(alpha: 0.1),
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                product.category,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Colors.indigo[600],
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        color: Colors.orange
-                                            .withValues(alpha: 0.1),
-                                        borderRadius:
-                                            BorderRadius.circular(8),
-                                      ),
-                                      child: IconButton(
-                                        icon: const Icon(
-                                            Icons.add_box_outlined,
-                                            color: Colors.orange,
-                                            size: 20),
-                                        constraints: const BoxConstraints(),
-                                        padding: const EdgeInsets.all(8),
-                                        tooltip: 'Restock',
-                                        onPressed: () => _showRestockDialog(
-                                            context, product),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.primaryColor
-                                            .withValues(alpha: 0.1),
-                                        borderRadius:
-                                            BorderRadius.circular(8),
-                                      ),
-                                      child: IconButton(
-                                        icon: const Icon(Icons.edit_rounded,
-                                            color: AppTheme.primaryColor,
-                                            size: 20),
-                                        constraints: const BoxConstraints(),
-                                        padding: const EdgeInsets.all(8),
-                                        onPressed: () {
-                                          context.push(
-                                              '/products/edit/${product.id}',
-                                              extra: product);
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        color:
-                                            Colors.red.withValues(alpha: 0.1),
-                                        borderRadius:
-                                            BorderRadius.circular(8),
-                                      ),
-                                      child: IconButton(
-                                        icon: const Icon(
-                                            Icons.delete_outline_rounded,
-                                            color: Colors.red,
-                                            size: 20),
-                                        constraints: const BoxConstraints(),
-                                        padding: const EdgeInsets.all(8),
-                                        onPressed: () =>
-                                            _confirmDelete(context, product),
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/products/add'),
-        backgroundColor: AppTheme.primaryColor,
-        foregroundColor: Colors.white,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add, size: 32),
       ),
     );
   }
 
-  Color _stockColor(int stock) {
-    if (stock <= 0) return Colors.red;
-    if (stock <= _lowStockThreshold) return Colors.orange;
-    return Colors.green;
-  }
-
-  void _showRestockDialog(BuildContext context, Product product) {
-    final controller = TextEditingController();
-    showDialog(
+  Future<void> _restock(Product p) async {
+    final ctrl = TextEditingController();
+    final amount = await showDialog<int>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text('Restock: ${product.name}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Stok sekarang: ${product.stock}',
-                style: TextStyle(color: Colors.grey[600], fontSize: 13)),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Tambah stok',
-                suffixText: 'pcs',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Batal')),
-          TextButton(
-            onPressed: () {
-              final amount = int.tryParse(controller.text) ?? 0;
-              if (amount <= 0) return;
-              final updated = Product(
-                id: product.id,
-                name: product.name,
-                barcode: product.barcode,
-                price: product.price,
-                stock: product.stock + amount,
-                category: product.category,
-              );
-              context.read<ProductBloc>().add(UpdateProduct(updated));
-              Navigator.pop(dialogCtx);
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmDelete(BuildContext context, Product product) {
-    showDialog(
-      context: context,
-      builder: (innerContext) {
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
+        final add = int.tryParse(ctrl.text) ?? 0;
         return AlertDialog(
-          title: const Text('Delete Product'),
-          content: Text('Are you sure you want to delete ${product.name}?'),
+          title: const Text('Tambah stok'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(p.name,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, color: AppColors.ink)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                    labelText: 'Jumlah masuk', suffixText: 'pcs'),
+                onChanged: (_) => setLocal(() {}),
+              ),
+              const SizedBox(height: 12),
+              Text('Stok: ${p.stock} → ${p.stock + add}',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryDark)),
+            ],
+          ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(innerContext),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                context.read<ProductBloc>().add(DeleteProduct(product.id));
-                Navigator.pop(innerContext);
-              },
-              child: const Text('Delete', style: TextStyle(color: Colors.red)),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Batal')),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
+              onPressed: add > 0 ? () => Navigator.pop(ctx, add) : null,
+              child: const Text('Simpan'),
             ),
           ],
         );
-      },
+      }),
+    );
+    if (amount != null && mounted) {
+      context
+          .read<ProductBloc>()
+          .add(UpdateProduct(p.copyWith(stock: p.stock + amount)));
+    }
+  }
+
+  Future<void> _delete(Product p) async {
+    final ok = await showConfirmDialog(context,
+        title: 'Hapus produk?',
+        message: '"${p.name}" akan dihapus dari daftar produk.',
+        confirmLabel: 'Hapus',
+        destructive: true);
+    if (ok && mounted) context.read<ProductBloc>().add(DeleteProduct(p.id));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Produk'),
+        actions: [
+          IconButton(
+            tooltip: 'Stock opname',
+            onPressed: () => context.push('/stock-opname'),
+            icon: const Icon(Icons.fact_check_outlined),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      floatingActionButton: context.select<ProductBloc, bool>(
+              (b) => b.state.products.isNotEmpty)
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/products/add'),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Produk'),
+            )
+          : null,
+      body: BlocConsumer<ProductBloc, ProductState>(
+        listenWhen: (p, c) => c.message != null && c.message != p.message,
+        listener: (context, state) {
+          if (state.status == ProductStatus.error) {
+            showAppSnack(context, state.message!, tone: Tone.danger);
+          } else if (state.status == ProductStatus.success) {
+            showAppSnack(context, state.message!, tone: Tone.success);
+          }
+        },
+        builder: (context, state) {
+          final products = state.products;
+          if (products.isEmpty) {
+            if (state.status == ProductStatus.loading ||
+                state.status == ProductStatus.initial) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            return EmptyState(
+              icon: Icons.inventory_2_outlined,
+              title: 'Belum ada produk',
+              message:
+                  'Tambahkan barang dagangan agar bisa di-scan saat transaksi.',
+              action: FilledButton.icon(
+                onPressed: () => context.push('/products/add'),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Tambah produk pertama'),
+              ),
+            );
+          }
+
+          final lowCount = products
+              .where((p) => p.stock <= AppConstants.lowStockThreshold)
+              .length;
+          final categories = products
+              .map((p) => p.category)
+              .where((c) => c.isNotEmpty)
+              .toSet()
+              .toList()
+            ..sort();
+          final q = _query.toLowerCase();
+          final filtered = products.where((p) {
+            if (_lowOnly && p.stock > AppConstants.lowStockThreshold) {
+              return false;
+            }
+            if (_category != null && p.category != _category) return false;
+            return q.isEmpty ||
+                p.name.toLowerCase().contains(q) ||
+                p.barcode.toLowerCase().contains(q);
+          }).toList()
+            ..sort((a, b) {
+              if (_lowOnly) return a.stock.compareTo(b.stock);
+              return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+            });
+
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: InputDecoration(
+                    hintText: 'Cari nama atau barcode',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: IconButton(
+                      tooltip: 'Scan barcode',
+                      onPressed: _scan,
+                      icon: const Icon(Icons.qr_code_scanner_rounded,
+                          color: AppColors.primary),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: 50,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  children: [
+                    if (lowCount > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          avatar: Icon(Icons.warning_amber_rounded,
+                              size: 16,
+                              color: _lowOnly
+                                  ? AppColors.warning
+                                  : AppColors.muted),
+                          label: Text('Stok menipis ($lowCount)'),
+                          selected: _lowOnly,
+                          selectedColor: AppColors.warningSoft,
+                          side: BorderSide(
+                              color: _lowOnly
+                                  ? AppColors.warning
+                                  : AppColors.border),
+                          onSelected: (v) => setState(() => _lowOnly = v),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text('Semua (${products.length})'),
+                        selected: _category == null,
+                        onSelected: (_) => setState(() => _category = null),
+                      ),
+                    ),
+                    for (final c in categories)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(c),
+                          selected: _category == c,
+                          onSelected: (_) => setState(
+                              () => _category = _category == c ? null : c),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? const EmptyState(
+                        icon: Icons.search_off_rounded,
+                        title: 'Tidak ada yang cocok',
+                        message: 'Ubah kata kunci atau filter.',
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) => _ProductCard(
+                          product: filtered[i],
+                          onTap: () => _openActions(filtered[i]),
+                        ),
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ProductCard extends StatelessWidget {
+  final Product product;
+  final VoidCallback onTap;
+
+  const _ProductCard({required this.product, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = product;
+    final (stockLabel, stockTone) = p.stock <= 0
+        ? ('Habis', Tone.danger)
+        : p.stock <= AppConstants.lowStockThreshold
+            ? ('Sisa ${p.stock}', Tone.warning)
+            : ('Stok ${p.stock}', Tone.success);
+    final initials = p.name.trim().isEmpty
+        ? '?'
+        : p.name.trim().split(RegExp(r'\s+')).take(2).map((w) => w[0]).join();
+
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Text(initials.toUpperCase(),
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.primaryDark)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Text(AppFormatters.rupiah(p.price),
+                        style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primaryDark)),
+                    if (p.hasCost) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                            'untung ${AppFormatters.rupiah(p.margin)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: p.margin >= 0
+                                    ? AppColors.success
+                                    : AppColors.danger)),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  StatusBadge(stockLabel, tone: stockTone),
+                  if (p.category.isNotEmpty) StatusBadge(p.category),
+                  if (!p.hasCost)
+                    const StatusBadge('Modal belum diisi', tone: Tone.info),
+                ]),
+              ],
+            ),
+          ),
+          const Icon(Icons.more_vert_rounded, color: AppColors.muted),
+        ],
+      ),
     );
   }
 }

@@ -4,6 +4,7 @@ import '../../features/shop/data/models/shop_model.dart';
 import '../../features/transaction/data/models/transaction_item_model.dart';
 import '../../features/transaction/data/models/transaction_model.dart';
 import '../../features/stock_opname/data/models/stock_adjustment_model.dart';
+import '../../features/debt/data/models/debt_model.dart';
 
 class HiveDatabase {
   static const String productBoxName = 'products';
@@ -11,6 +12,7 @@ class HiveDatabase {
   static const String settingsBoxName = 'settings';
   static const String transactionBoxName = 'transactions';
   static const String stockAdjustmentBoxName = 'stock_adjustments';
+  static const String debtBoxName = 'debts';
 
   static Future<void> init() async {
     await Hive.initFlutter();
@@ -21,6 +23,8 @@ class HiveDatabase {
     Hive.registerAdapter(TransactionItemModelAdapter());
     Hive.registerAdapter(TransactionModelAdapter());
     Hive.registerAdapter(StockAdjustmentModelAdapter());
+    Hive.registerAdapter(DebtModelAdapter());
+    Hive.registerAdapter(DebtPaymentModelAdapter());
 
     // Open Boxes
     await Hive.openBox<ProductModel>(productBoxName);
@@ -28,6 +32,7 @@ class HiveDatabase {
     await Hive.openBox(settingsBoxName);
     await Hive.openBox<TransactionModel>(transactionBoxName);
     await Hive.openBox<StockAdjustmentModel>(stockAdjustmentBoxName);
+    await Hive.openBox<DebtModel>(debtBoxName);
   }
 
   static Box<ProductModel> get productBox =>
@@ -38,4 +43,5 @@ class HiveDatabase {
       Hive.box<TransactionModel>(transactionBoxName);
   static Box<StockAdjustmentModel> get stockAdjustmentBox =>
       Hive.box<StockAdjustmentModel>(stockAdjustmentBoxName);
+  static Box<DebtModel> get debtBox => Hive.box<DebtModel>(debtBoxName);
 }

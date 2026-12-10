@@ -27,7 +27,9 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
 
   Future<void> _onLoadProducts(
       LoadProducts event, Emitter<ProductState> emit) async {
-    emit(state.copyWith(status: ProductStatus.loading));
+    if (state.products.isEmpty) {
+      emit(state.copyWith(status: ProductStatus.loading));
+    }
     final result = await getProductsUseCase(NoParams());
     result.fold(
       (failure) => emit(state.copyWith(
@@ -39,7 +41,6 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
 
   Future<void> _onAddProduct(
       AddProduct event, Emitter<ProductState> emit) async {
-    emit(state.copyWith(status: ProductStatus.loading)); // Keep products
     final result = await addProductUseCase(event.product);
     result.fold(
       (failure) => emit(state.copyWith(
@@ -47,7 +48,7 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
       (_) {
         emit(state.copyWith(
             status: ProductStatus.success,
-            message: 'Product added successfully'));
+            message: 'Produk ditambahkan'));
         add(LoadProducts());
       },
     );
@@ -55,15 +56,15 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
 
   Future<void> _onUpdateProduct(
       UpdateProduct event, Emitter<ProductState> emit) async {
-    emit(state.copyWith(status: ProductStatus.loading));
     final result = await updateProductUseCase(event.product);
     result.fold(
       (failure) => emit(state.copyWith(
           status: ProductStatus.error, message: failure.message)),
       (_) {
-        emit(state.copyWith(
-            status: ProductStatus.success,
-            message: 'Product updated successfully'));
+        if (!event.silent) {
+          emit(state.copyWith(
+              status: ProductStatus.success, message: 'Produk disimpan'));
+        }
         add(LoadProducts());
       },
     );
@@ -71,7 +72,6 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
 
   Future<void> _onDeleteProduct(
       DeleteProduct event, Emitter<ProductState> emit) async {
-    emit(state.copyWith(status: ProductStatus.loading));
     final result = await deleteProductUseCase(event.id);
     result.fold(
       (failure) => emit(state.copyWith(
@@ -79,7 +79,7 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
       (_) {
         emit(state.copyWith(
             status: ProductStatus.success,
-            message: 'Product deleted successfully'));
+            message: 'Produk dihapus'));
         add(LoadProducts());
       },
     );

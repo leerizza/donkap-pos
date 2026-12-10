@@ -1,26 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/app_formatters.dart';
+import '../../../../core/widgets/app_widgets.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../domain/entities/stock_adjustment.dart';
 import '../bloc/stock_adjustment_bloc.dart';
 
-String reasonLabel(StockAdjustmentReason reason) {
-  switch (reason) {
-    case StockAdjustmentReason.damaged:
-      return 'Rusak';
-    case StockAdjustmentReason.lost:
-      return 'Hilang';
-    case StockAdjustmentReason.correction:
-      return 'Koreksi';
-    case StockAdjustmentReason.other:
-      return 'Lainnya';
-  }
-}
+String reasonLabel(StockAdjustmentReason reason) => switch (reason) {
+      StockAdjustmentReason.damaged => 'Rusak',
+      StockAdjustmentReason.lost => 'Hilang',
+      StockAdjustmentReason.correction => 'Koreksi hitung',
+      StockAdjustmentReason.other => 'Lainnya',
+    };
 
 class StockOpnamePage extends StatefulWidget {
   const StockOpnamePage({super.key});
@@ -29,271 +25,309 @@ class StockOpnamePage extends StatefulWidget {
   State<StockOpnamePage> createState() => _StockOpnamePageState();
 }
 
-class _StockOpnamePageState extends State<StockOpnamePage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-  final _searchController = TextEditingController();
-  String _searchQuery = '';
+class _StockOpnamePageState extends State<StockOpnamePage> {
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
     context.read<StockAdjustmentBloc>().add(LoadStockAdjustments());
-    _searchController.addListener(() {
-      setState(() => _searchQuery = _searchController.text.toLowerCase());
-    });
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    _searchController.dispose();
-    super.dispose();
-  }
+  Future<void> _adjust(Product product) async {
+    final ctrl = TextEditingController(text: '${product.stock}');
+    final note = TextEditingController();
+    var reason = StockAdjustmentReason.correction;
 
-  void _openAdjustDialog(Product product) {
-    final controller = TextEditingController(text: product.stock.toString());
-    final noteController = TextEditingController();
-    StockAdjustmentReason reason = StockAdjustmentReason.correction;
-
-    showDialog(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: Text('Sesuaikan Stok: ${product.name}'),
-          content: SingleChildScrollView(
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
+        final counted = int.tryParse(ctrl.text) ?? product.stock;
+        final delta = counted - product.stock;
+        void setCount(int v) {
+          ctrl.text = '${v.clamp(0, 1 << 31)}';
+          setLocal(() {});
+        }
+
+        return Padding(
+          padding:
+              EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Stok sistem saat ini: ${product.stock}',
-                  style: TextStyle(color: Colors.grey[600], fontSize: 13)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.number,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Stok fisik hasil hitung',
-                  suffixText: 'pcs',
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(product.name,
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text('Stok di aplikasi: ${product.stock} pcs',
+                    style: const TextStyle(color: AppColors.muted)),
+                const SizedBox(height: 18),
+                const FieldLabel('Stok fisik hasil hitung'),
+                Row(children: [
+                  _RoundBtn(Icons.remove_rounded,
+                      () => setCount(counted - 1)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: ctrl,
+                      autofocus: true,
+                      textAlign: TextAlign.center,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      style: const TextStyle(
+                          fontSize: 24, fontWeight: FontWeight.w800),
+                      onChanged: (_) => setLocal(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _RoundBtn(Icons.add_rounded, () => setCount(counted + 1)),
+                ]),
+                const SizedBox(height: 10),
+                Center(
+                  child: StatusBadge(
+                    delta == 0
+                        ? 'Tidak ada selisih'
+                        : 'Selisih ${delta > 0 ? '+' : ''}$delta pcs',
+                    tone: delta == 0
+                        ? Tone.neutral
+                        : delta > 0
+                            ? Tone.success
+                            : Tone.danger,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<StockAdjustmentReason>(
-                initialValue: reason,
-                decoration: const InputDecoration(labelText: 'Alasan'),
-                items: StockAdjustmentReason.values
-                    .map((r) => DropdownMenuItem(
-                        value: r, child: Text(reasonLabel(r))))
-                    .toList(),
-                onChanged: (val) {
-                  if (val != null) setDialogState(() => reason = val);
-                },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: noteController,
-                decoration: const InputDecoration(
-                  labelText: 'Catatan (opsional)',
+                const SizedBox(height: 18),
+                const FieldLabel('Alasan'),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final r in StockAdjustmentReason.values)
+                    ChoiceChip(
+                      label: Text(reasonLabel(r)),
+                      selected: reason == r,
+                      onSelected: (_) => setLocal(() => reason = r),
+                    ),
+                ]),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: note,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan (opsional)',
+                    prefixIcon: Icon(Icons.notes_rounded),
+                  ),
                 ),
-                maxLines: 2,
-              ),
-            ],
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: delta == 0 ? null : () => Navigator.pop(ctx, true),
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('Simpan Penyesuaian'),
+                ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Batal'),
-            ),
-            TextButton(
-              onPressed: () {
-                final newStock =
-                    int.tryParse(controller.text) ?? product.stock;
-                if (newStock == product.stock) {
-                  Navigator.pop(dialogCtx);
-                  return;
-                }
-                final adjustment = StockAdjustment(
-                  id: const Uuid().v4(),
-                  productId: product.id,
-                  productName: product.name,
-                  previousStock: product.stock,
-                  newStock: newStock.clamp(0, 1 << 31),
-                  reason: reason,
-                  note: noteController.text.trim(),
-                  createdAt: DateTime.now(),
-                );
-                context
-                    .read<StockAdjustmentBloc>()
-                    .add(SaveStockAdjustment(adjustment));
-                context.read<ProductBloc>().add(UpdateProduct(Product(
-                      id: product.id,
-                      name: product.name,
-                      barcode: product.barcode,
-                      price: product.price,
-                      stock: adjustment.newStock,
-                      category: product.category,
-                    )));
-                Navigator.pop(dialogCtx);
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
+        );
+      }),
     );
+
+    if (saved != true || !mounted) return;
+    final newStock =
+        (int.tryParse(ctrl.text) ?? product.stock).clamp(0, 1 << 31);
+    context.read<StockAdjustmentBloc>().add(SaveStockAdjustment(StockAdjustment(
+          id: const Uuid().v4(),
+          productId: product.id,
+          productName: product.name,
+          previousStock: product.stock,
+          newStock: newStock,
+          reason: reason,
+          note: note.text.trim(),
+          createdAt: DateTime.now(),
+        )));
+    context
+        .read<ProductBloc>()
+        .add(UpdateProduct(product.copyWith(stock: newStock), silent: true));
+    showAppSnack(context, 'Stok ${product.name} jadi $newStock',
+        tone: Tone.success);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.chevron_left,
-              size: 28, color: Theme.of(context).primaryColor),
-          onPressed: () => context.pop(),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Stock Opname'),
+          bottom: const TabBar(
+            labelColor: AppColors.primaryDark,
+            unselectedLabelColor: AppColors.muted,
+            indicatorColor: AppColors.primary,
+            indicatorSize: TabBarIndicatorSize.label,
+            labelStyle: TextStyle(
+                fontFamily: AppTheme.fontFamily,
+                fontWeight: FontWeight.w700,
+                fontSize: 14),
+            tabs: [Tab(text: 'Hitung stok'), Tab(text: 'Riwayat')],
+          ),
         ),
-        title: const Text('Stock Opname',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        centerTitle: true,
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Sesuaikan'),
-            Tab(text: 'Riwayat'),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildAdjustTab(),
-          _buildHistoryTab(),
-        ],
+        body: TabBarView(children: [_adjustTab(), _historyTab()]),
       ),
     );
   }
 
-  Widget _buildAdjustTab() {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: TextField(
-            controller: _searchController,
-            decoration: InputDecoration(
-              hintText: 'Cari produk',
-              prefixIcon: Icon(Icons.search, color: Colors.grey[400]),
+  Widget _adjustTab() {
+    return BlocBuilder<ProductBloc, ProductState>(
+      builder: (context, state) {
+        final q = _query.toLowerCase();
+        final products = state.products
+            .where((p) => p.name.toLowerCase().contains(q))
+            .toList()
+          ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          children: [
+            TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: const InputDecoration(
+                hintText: 'Cari produk',
+                prefixIcon: Icon(Icons.search_rounded),
+              ),
             ),
-          ),
-        ),
-        Expanded(
-          child: BlocBuilder<ProductBloc, ProductState>(
-            builder: (context, state) {
-              final products = state.products
-                  .where((p) => p.name.toLowerCase().contains(_searchQuery))
-                  .toList();
-              if (products.isEmpty) {
-                return const Center(child: Text('Tidak ada produk.'));
-              }
-              return ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: products.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final product = products[index];
-                  return ListTile(
-                    title: Text(product.name),
-                    subtitle: Text('Stok sistem: ${product.stock}'),
-                    trailing: OutlinedButton(
-                      onPressed: () => _openAdjustDialog(product),
-                      child: const Text('Sesuaikan'),
+            const SizedBox(height: 12),
+            if (products.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 40),
+                child: EmptyState(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Tidak ada produk',
+                  message: 'Tambahkan produk terlebih dulu.',
+                ),
+              )
+            else
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: Column(children: [
+                  for (final (i, p) in products.indexed) ...[
+                    if (i > 0) const Divider(indent: 16, endIndent: 16),
+                    InkWell(
+                      onTap: () => _adjust(p),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        child: Row(children: [
+                          Expanded(
+                            child: Text(p.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ink)),
+                          ),
+                          Text('${p.stock} pcs',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.muted)),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.edit_note_rounded,
+                              color: AppColors.primary),
+                        ]),
+                      ),
                     ),
-                  );
-                },
-              );
-            },
-          ),
-        ),
-      ],
+                  ],
+                ]),
+              ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _buildHistoryTab() {
+  Widget _historyTab() {
     return BlocBuilder<StockAdjustmentBloc, StockAdjustmentState>(
       builder: (context, state) {
-        if (state.status == StockAdjustmentStatus.loading) {
+        if (state.status == StockAdjustmentStatus.loading &&
+            state.adjustments.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
         if (state.adjustments.isEmpty) {
-          return const Center(child: Text('Belum ada riwayat penyesuaian.'));
+          return const EmptyState(
+            icon: Icons.history_rounded,
+            title: 'Belum ada riwayat',
+            message: 'Setiap penyesuaian stok akan tercatat di sini.',
+          );
         }
-        final dateFmt = DateFormat('dd MMM yyyy, HH:mm');
         return ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: state.adjustments.length,
           separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (context, index) {
-            final adj = state.adjustments[index];
-            final isIncrease = adj.delta > 0;
-            final deltaColor = adj.delta == 0
-                ? Colors.grey
-                : (isIncrease ? Colors.green : Colors.red);
-            return Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.grey[200]!),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(adj.productName,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${reasonLabel(adj.reason)} · ${dateFmt.format(adj.createdAt)}',
-                          style:
-                              TextStyle(fontSize: 12, color: Colors.grey[600]),
-                        ),
-                        if (adj.note.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(adj.note,
-                                style: TextStyle(
-                                    fontSize: 12, color: Colors.grey[500])),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+          itemBuilder: (context, i) {
+            final a = state.adjustments[i];
+            final up = a.delta > 0;
+            return AppCard(
+              padding: const EdgeInsets.all(14),
+              child: Row(children: [
+                IconBox(up ? Icons.north_east_rounded : Icons.south_east_rounded,
+                    tone: up ? Tone.success : Tone.danger, size: 36),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(a.productName,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink)),
+                      const SizedBox(height: 2),
                       Text(
-                        '${isIncrease ? '+' : ''}${adj.delta}',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, color: deltaColor),
-                      ),
-                      Text('${adj.previousStock} → ${adj.newStock}',
-                          style:
-                              TextStyle(fontSize: 11, color: Colors.grey[500])),
+                          '${reasonLabel(a.reason)} · ${AppFormatters.dateTime(a.createdAt)}',
+                          style: const TextStyle(
+                              fontSize: 12, color: AppColors.muted)),
+                      if (a.note.isNotEmpty)
+                        Text(a.note,
+                            style: const TextStyle(
+                                fontSize: 12, color: AppColors.body)),
                     ],
                   ),
-                ],
-              ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('${up ? '+' : ''}${a.delta}',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: up ? AppColors.success : AppColors.danger)),
+                    Text('${a.previousStock} → ${a.newStock}',
+                        style: const TextStyle(
+                            fontSize: 11.5, color: AppColors.muted)),
+                  ],
+                ),
+              ]),
             );
           },
         );
       },
+    );
+  }
+}
+
+class _RoundBtn extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _RoundBtn(this.icon, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.primarySoft,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: SizedBox(
+            width: 52,
+            height: 52,
+            child: Icon(icon, color: AppColors.primaryDark)),
+      ),
     );
   }
 }

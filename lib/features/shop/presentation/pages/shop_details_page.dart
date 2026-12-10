@@ -1,13 +1,11 @@
-import 'package:billing_app/core/widgets/input_label.dart';
-import 'package:billing_app/core/widgets/primary_button.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_widgets.dart';
 import '../../domain/entities/shop.dart';
 import '../bloc/shop_bloc.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/app_validators.dart';
 
 class ShopDetailsPage extends StatefulWidget {
   const ShopDetailsPage({super.key});
@@ -40,7 +38,9 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
   }
 
   void _updateControllers(Shop shop) {
-    if (_nameController.text.isEmpty && shop.name.isNotEmpty) {
+    if (_nameController.text.isEmpty &&
+        _address1Controller.text.isEmpty &&
+        (shop.name.isNotEmpty || shop.upiId.isNotEmpty)) {
       _nameController.text = shop.name;
       _address1Controller.text = shop.addressLine1;
       _address2Controller.text = shop.addressLine2;
@@ -79,200 +79,153 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-        appBar: AppBar(
-          title: const Text('Shop Details'),
-        ),
-        body: BlocConsumer<ShopBloc, ShopState>(
-          listener: (context, state) {
-            if (state is ShopLoaded) {
-              _updateControllers(state.shop);
-            } else if (state is ShopOperationSuccess) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                  content: Text('Shop details saved!'),
-                  backgroundColor: Colors.green));
-              context.pop();
-            } else if (state is ShopError) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(state.message), backgroundColor: Colors.red));
-            }
-          },
-          buildWhen: (previous, current) =>
-              current is ShopLoading || current is ShopLoaded,
-          builder: (context, state) {
-            if (state is ShopLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('General Information',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
-                          color: AppTheme.primaryColor.withValues(alpha: 0.8),
-                        )),
-                    const SizedBox(
-                      height: 5,
-                    ),
-                    Text(
-                      'These details will appear on your digital and printed receipts.',
-                      style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-                    ),
-                    const SizedBox(height: 24),
-                    const InputLabel(text: 'Shop Name'),
-                    _buildTextField(
-                      controller: _nameController,
-                      hint: 'cth. Warung Donkap',
-                      validator: AppValidators.required('Required'),
-                    ),
-                    const SizedBox(height: 15),
-                    const InputLabel(text: 'Address Line 1'),
-                    _buildTextField(
-                      controller: _address1Controller,
-                      hint: 'cth. Jl. Merdeka No. 10, Jakarta',
-                      validator: AppValidators.required('Required'),
-                    ),
-                    const SizedBox(height: 15),
-                    const InputLabel(text: 'Address Line 2 (Optional)'),
-                    _buildTextField(
-                      controller: _address2Controller,
-                      hint: 'cth. Jakarta Pusat 10110',
-                    ),
-                    const SizedBox(height: 15),
-                    const InputLabel(text: 'Phone Number'),
-                    _buildTextField(
-                      controller: _phoneController,
-                      hint: '08123456789',
-                      keyboardType: TextInputType.phone,
-                      validator: AppValidators.required('Required'),
-                    ),
-                    const SizedBox(height: 15),
-                    const InputLabel(text: 'String QRIS (Opsional)'),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: _buildTextField(
-                            controller: _upiController,
-                            hint: '00020101021226...',
-                            maxLines: 3,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryColor
-                                  .withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: IconButton(
-                              icon: const Icon(Icons.qr_code_scanner,
-                                  color: AppTheme.primaryColor),
-                              tooltip: 'Scan QRIS',
-                              onPressed: () async {
-                                final result =
-                                    await context.push<String>('/scanner');
-                                if (result != null && result.isNotEmpty) {
-                                  _upiController.text = result;
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                            color: Colors.blue.withValues(alpha: 0.2)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
-                            children: [
-                              Icon(Icons.info_outline,
-                                  size: 14, color: Colors.blue),
-                              SizedBox(width: 6),
-                              Text('Cara mendapatkan String QRIS:',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.blue)),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '1. Buka aplikasi bank / e-wallet kamu (BCA, Mandiri, GoPay, OVO, Dana, dll)\n'
-                            '2. Buka menu QRIS Merchant / Terima Pembayaran\n'
-                            '3. Tap "Bagikan" atau "Unduh" kode QR\n'
-                            '4. Scan kode QR tersebut dengan scanner di app ini untuk mendapatkan string-nya\n'
-                            '5. Tempel string di sini',
-                            style:
-                                TextStyle(fontSize: 11, color: Colors.grey[700]),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const InputLabel(text: 'Receipt Footer Text'),
-                        Text('Max 150 chars',
-                            style: TextStyle(
-                                fontSize: 11, color: Colors.grey[400])),
-                      ],
-                    ),
-                    _buildTextField(
-                      controller: _footerController,
-                      hint: 'Thank you, Visit again!!!',
-                      maxLines: 2,
-                      maxLength: 60,
-                    ),
-                  ],
+      appBar: AppBar(title: const Text('Info Toko')),
+      body: BlocConsumer<ShopBloc, ShopState>(
+        listener: (context, state) {
+          if (state is ShopLoaded) {
+            _updateControllers(state.shop);
+          } else if (state is ShopOperationSuccess) {
+            showAppSnack(context, 'Info toko disimpan', tone: Tone.success);
+            context.pop();
+          } else if (state is ShopError) {
+            showAppSnack(context, state.message, tone: Tone.danger);
+          }
+        },
+        buildWhen: (previous, current) =>
+            current is ShopLoading || current is ShopLoaded,
+        builder: (context, state) {
+          if (state is ShopLoading && _nameController.text.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              children: [
+                const InfoBanner(
+                  icon: Icons.receipt_long_rounded,
+                  tone: Tone.info,
+                  message: 'Info ini tampil di struk cetak & struk digital.',
                 ),
-              ),
-            );
-          },
-        ),
-        bottomNavigationBar: PrimaryButton(
+                const SizedBox(height: 12),
+                _section('Identitas toko', Icons.storefront_rounded, [
+                  const FieldLabel('Nama toko'),
+                  _field(_nameController, 'cth. Warung Donkap',
+                      required: 'Nama toko wajib diisi'),
+                  const SizedBox(height: 14),
+                  const FieldLabel('Alamat'),
+                  _field(_address1Controller, 'cth. Jl. Merdeka No. 10',
+                      required: 'Alamat wajib diisi'),
+                  const SizedBox(height: 10),
+                  _field(_address2Controller, 'Kota / kode pos (opsional)'),
+                  const SizedBox(height: 14),
+                  const FieldLabel('No. telepon / WA'),
+                  _field(_phoneController, '08123456789',
+                      keyboardType: TextInputType.phone,
+                      capitalize: false),
+                ]),
+                const SizedBox(height: 12),
+                _section('QRIS toko', Icons.qr_code_2_rounded, [
+                  const Text(
+                      'Isi agar QR pembayaran langsung tampil saat pelanggan bayar pakai QRIS.',
+                      style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                  const SizedBox(height: 12),
+                  _field(_upiController, 'Kode QRIS (00020101…)',
+                      maxLines: 3, capitalize: false),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final result = await context.push<String>('/scanner');
+                      if (result != null && result.isNotEmpty) {
+                        setState(() => _upiController.text = result);
+                      }
+                    },
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    label: const Text('Scan QRIS dari HP lain / cetakan'),
+                  ),
+                  const SizedBox(height: 12),
+                  Theme(
+                    data: Theme.of(context)
+                        .copyWith(dividerColor: Colors.transparent),
+                    child: const ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: EdgeInsets.only(bottom: 8),
+                      title: Text('Cara mendapatkan kode QRIS',
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDark)),
+                      children: [
+                        Text(
+                          '1. Buka aplikasi bank / e-wallet toko (BCA, Mandiri, GoPay, OVO, DANA, dll).\n'
+                          '2. Buka menu QRIS Merchant / Terima Pembayaran.\n'
+                          '3. Tampilkan atau cetak kode QR-nya.\n'
+                          '4. Ketuk tombol scan di atas dan arahkan ke QR tersebut.',
+                          style: TextStyle(fontSize: 12.5, height: 1.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                _section('Catatan struk', Icons.short_text_rounded, [
+                  _field(_footerController, 'cth. Terima kasih, datang lagi ya!',
+                      maxLines: 2, maxLength: 60, capitalize: false),
+                ]),
+              ],
+            ),
+          );
+        },
+      ),
+      bottomNavigationBar: BottomActionBar(
+        child: FilledButton.icon(
           onPressed: _saveShop,
-          icon: Icons.save,
-          label: 'Save Details',
-        ));
+          icon: const Icon(Icons.check_rounded),
+          label: const Text('Simpan'),
+        ),
+      ),
+    );
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String hint,
+  Widget _section(String title, IconData icon, List<Widget> children) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            IconBox(icon, size: 32),
+            const SizedBox(width: 10),
+            Text(title,
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String hint, {
+    String? required,
     TextInputType? keyboardType,
     int maxLines = 1,
     int? maxLength,
-    String? Function(String?)? validator,
+    bool capitalize = true,
   }) {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
       maxLines: maxLines,
       maxLength: maxLength,
-      textCapitalization: TextCapitalization.words,
-      validator: validator,
-      decoration: InputDecoration(
-        hintText: hint,
-      ),
+      textCapitalization:
+          capitalize ? TextCapitalization.words : TextCapitalization.sentences,
+      validator: required == null
+          ? null
+          : (v) => (v == null || v.trim().isEmpty) ? required : null,
+      decoration: InputDecoration(hintText: hint),
     );
   }
 }

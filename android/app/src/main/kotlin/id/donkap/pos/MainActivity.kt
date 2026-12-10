@@ -1,4 +1,4 @@
-package com.example.billing_app
+package id.donkap.pos
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -48,11 +48,7 @@ class ExportService {
         IntCellValue(i + 1),
         TextCellValue(tx.invoiceNumber),
         TextCellValue(_dateFmt.format(tx.createdAt)),
-        TextCellValue(switch (tx.paymentMethod) {
-          PaymentMethod.cash => 'Tunai',
-          PaymentMethod.transfer => 'Transfer',
-          PaymentMethod.qris => 'QRIS',
-        }),
+        TextCellValue(tx.paymentMethod.label),
         IntCellValue(totalItems),
         DoubleCellValue(tx.totalAmount),
       ]);
@@ -165,11 +161,7 @@ class ExportService {
                     _td('${i + 1}'),
                     _td(tx.invoiceNumber),
                     _td(_dateFmt.format(tx.createdAt)),
-                    _td(switch (tx.paymentMethod) {
-                      PaymentMethod.cash => 'Tunai',
-                      PaymentMethod.transfer => 'Transfer',
-                      PaymentMethod.qris => 'QRIS',
-                    }),
+                    _td(tx.paymentMethod.label),
                     _td('$itemCount'),
                     _td(_rupiah.format(tx.totalAmount), alignRight: true),
                   ],

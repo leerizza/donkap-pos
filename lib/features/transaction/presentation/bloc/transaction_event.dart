@@ -26,3 +26,12 @@ class DeleteTransactionEvent extends TransactionEvent {
   @override
   List<Object> get props => [id];
 }
+
+class VoidTransactionEvent extends TransactionEvent {
+  final Transaction transaction;
+  final String reason;
+  const VoidTransactionEvent(this.transaction, this.reason);
+
+  @override
+  List<Object> get props => [transaction, reason];
+}

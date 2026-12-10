@@ -20,11 +20,13 @@ class TransactionBloc extends Bloc<TransactionEvent, TransactionState> {
     on<LoadTransactionsEvent>(_onLoad);
     on<SaveTransactionEvent>(_onSave);
     on<DeleteTransactionEvent>(_onDelete);
+    on<VoidTransactionEvent>(_onVoid);
   }
 
   Future<void> _onLoad(
       LoadTransactionsEvent event, Emitter<TransactionState> emit) async {
-    emit(TransactionLoading());
+    // Keep showing the current list while reloading so screens don't flash.
+    if (state is! TransactionLoaded) emit(TransactionLoading());
     final result = await getTransactionsUseCase(NoParams());
     result.fold(
       (failure) => emit(TransactionError(failure.message)),
@@ -44,6 +46,17 @@ class TransactionBloc extends Bloc<TransactionEvent, TransactionState> {
   Future<void> _onDelete(
       DeleteTransactionEvent event, Emitter<TransactionState> emit) async {
     final result = await deleteTransactionUseCase(event.id);
+    result.fold(
+      (failure) => emit(TransactionError(failure.message)),
+      (_) => add(const LoadTransactionsEvent()),
+    );
+  }
+
+  Future<void> _onVoid(
+      VoidTransactionEvent event, Emitter<TransactionState> emit) async {
+    final voided = event.transaction
+        .copyWith(voidedAt: DateTime.now(), voidReason: event.reason);
+    final result = await saveTransactionUseCase(voided);
     result.fold(
       (failure) => emit(TransactionError(failure.message)),
       (_) => add(const LoadTransactionsEvent()),

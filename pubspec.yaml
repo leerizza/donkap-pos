@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   cupertino_icons: ^1.0.8
   
   # State Management & DI
@@ -30,10 +32,9 @@ dependencies:
   hive_flutter: ^1.1.0
   
   # UI & Utilities
-  google_fonts: ^6.1.0
   flutter_beep: ^1.0.0
   vibration: ^3.1.8
-  intl: ^0.19.0
+  intl: ^0.20.2
   permission_handler: ^11.3.1
   path_provider: ^2.1.0
   share_plus: ^10.0.0
@@ -65,3 +66,16 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
