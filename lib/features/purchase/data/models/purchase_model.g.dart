@@ -62,6 +62,7 @@ class PurchaseModelAdapter extends TypeAdapter<PurchaseModel> {
     return PurchaseModel(
       id: fields[0] as String,
       supplier: fields[1] as String,
+      supplierId: fields[5] == null ? '' : fields[5] as String,
       createdAtMs: fields[2] as int,
       itemModels: (fields[3] as List).cast<PurchaseItemModel>(),
       note: fields[4] as String,
@@ -71,7 +72,7 @@ class PurchaseModelAdapter extends TypeAdapter<PurchaseModel> {
   @override
   void write(BinaryWriter writer, PurchaseModel obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -81,7 +82,9 @@ class PurchaseModelAdapter extends TypeAdapter<PurchaseModel> {
       ..writeByte(3)
       ..write(obj.itemModels)
       ..writeByte(4)
-      ..write(obj.note);
+      ..write(obj.note)
+      ..writeByte(5)
+      ..write(obj.supplierId);
   }
 
   @override

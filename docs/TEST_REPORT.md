@@ -66,10 +66,34 @@ and fixed: stat tiles overflowing in Laporan, shared FAB Hero tag.
 Not covered by automated tests: HID scanner key handling, camera permission flow,
 scanner page manual entry (need a device or a fake camera).
 
+## Phase 3 additions (100 tests, all passing)
+
+`test/integration/stock_ledger_test.dart` — ledger for sale, void (retry no duplicate),
+purchase + average cost 11.000, opname/rusak/Tambah stok consistency, stale screen,
+retry, negative/unchanged rejected, untracked → opening, crash mid-change recovered,
+product form opening/adjustment/name-only, opening migration once, backup round trip.
+`test/integration/supplier_test.dart` — legacy names → suppliers (normalised), name
+kept, new name created once, duplicate/empty name rejected, backup round trip.
+`test/unit/cash_summary_test.dart`, `test/integration/cash_register_test.dart` — only
+cash in drawer, void in same/earlier shift, kasbon repayment, drawer expenses, manual
+entries, one open shift, frozen summary, backup.
+`test/unit/restock_test.dart` — 30-day speed, suggestion rounded to Dus, voided and old
+sales ignored, untracked/enough stock not suggested.
+`test/unit/multi_unit_test.dart` — unit barcode quantities, exact line totals, dearer
+unit price ignored, legacy pack, model round trip.
+`test/integration/product_import_test.dart` — create/invalid/duplicate/skip rows,
+header matching, update only filled cells with ledger + retry, unit barcode clash,
+number formats, real .xlsx read, units in backup.
+Layout test: added edit product with units, riwayat stok, supplier list/detail, kas
+harian, tutup kasir, saran belanja, impor (all widths, no overflow).
+
+Device: release APK installed with `adb install -r` on the Android 6 phone; app starts,
+existing sales still shown, no errors in logcat.
+
 ## Not tested yet
 
 - Physical device run of this build (the phone was locked during this session).
 - Interaction tests for checkout/void screens (layout is covered).
-- Receipt printer failure, license verification, Excel import, cash closing,
-  weighted average cost, multi-unit (later phases).
+- Receipt printer failure, license verification (later phases).
+- Phase 3 screens by hand on the phone (file picker with a real .xlsx, share sheet).
 - Power-loss durability (cannot be simulated in unit tests; see TRANSACTION_INTEGRITY.md).

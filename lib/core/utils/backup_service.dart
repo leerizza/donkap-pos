@@ -6,6 +6,9 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../features/inventory/data/stock_ledger_migration.dart';
+import '../../features/product/data/stock_tracking_migration.dart';
+import '../../features/supplier/data/supplier_directory.dart';
 import '../data/backup_codec.dart';
 import '../data/hive_database.dart';
 import '../data/operation_journal.dart';
@@ -47,6 +50,9 @@ class BackupService {
         adjustments: HiveDatabase.stockAdjustmentBox.values.toList(),
         purchases: HiveDatabase.purchaseBox.values.toList(),
         expenses: HiveDatabase.expenseBox.values.toList(),
+        movements: HiveDatabase.stockMovementBox.values.toList(),
+        suppliers: HiveDatabase.supplierBox.values.toList(),
+        cashSessions: HiveDatabase.cashSessionBox.values.toList(),
         invoiceCounter: HiveDatabase.settingsBox.get('invoice_counter') as int?,
       );
 
@@ -115,9 +121,18 @@ class BackupService {
     }
 
     try {
-      return journal == null
+      final result = journal == null
           ? await doRestore()
           : await journal!.run(doRestore);
+      if (result == 'ok') {
+        // Older backups have legacy products and no stock ledger.
+        await StockTrackingMigration.run();
+        if (journal != null) {
+          await StockLedgerMigration.run(journal!);
+          await SupplierMigration.run(journal!);
+        }
+      }
+      return result;
     } catch (e) {
       return 'Pemulihan gagal: $e';
     }
@@ -171,6 +186,15 @@ class BackupService {
         .putAll({for (final p in d.purchases) p.id: p});
     await HiveDatabase.expenseBox.clear();
     await HiveDatabase.expenseBox.putAll({for (final e in d.expenses) e.id: e});
+    await HiveDatabase.cashSessionBox.clear();
+    await HiveDatabase.cashSessionBox
+        .putAll({for (final c in d.cashSessions) c.id: c});
+    await HiveDatabase.supplierBox.clear();
+    await HiveDatabase.supplierBox
+        .putAll({for (final s in d.suppliers) s.id: s});
+    await HiveDatabase.stockMovementBox.clear();
+    await HiveDatabase.stockMovementBox
+        .putAll({for (final m in d.movements) m.id: m});
     if (d.invoiceCounter != null) {
       await HiveDatabase.settingsBox.put('invoice_counter', d.invoiceCounter);
     }

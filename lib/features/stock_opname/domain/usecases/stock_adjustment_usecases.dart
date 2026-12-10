@@ -16,13 +16,14 @@ class GetStockAdjustmentsUseCase
   }
 }
 
-class SaveStockAdjustmentUseCase implements UseCase<void, StockAdjustment> {
+class CommitStockChangeUseCase
+    implements UseCase<StockAdjustment, StockChangeRequest> {
   final StockAdjustmentRepository repository;
 
-  SaveStockAdjustmentUseCase(this.repository);
+  CommitStockChangeUseCase(this.repository);
 
   @override
-  Future<Either<Failure, void>> call(StockAdjustment params) {
-    return repository.saveAdjustment(params);
+  Future<Either<Failure, StockAdjustment>> call(StockChangeRequest params) {
+    return repository.commitStockChange(params);
   }
 }

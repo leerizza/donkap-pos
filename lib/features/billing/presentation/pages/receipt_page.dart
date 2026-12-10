@@ -29,7 +29,8 @@ class ReceiptSuccessView extends StatelessWidget {
                 tween: Tween(begin: 0.6, end: 1),
                 duration: const Duration(milliseconds: 420),
                 curve: Curves.elasticOut,
-                builder: (_, v, child) => Transform.scale(scale: v, child: child),
+                builder: (_, v, child) =>
+                    Transform.scale(scale: v, child: child),
                 child: Container(
                   width: 84,
                   height: 84,
@@ -49,7 +50,8 @@ class ReceiptSuccessView extends StatelessWidget {
                 style:
                     const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text('${tx.invoiceNumber} · ${AppFormatters.dateTime(tx.createdAt)}',
+            Text(
+                '${tx.invoiceNumber} · ${AppFormatters.dateTime(tx.createdAt)}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 13, color: AppColors.muted)),
             const SizedBox(height: 20),

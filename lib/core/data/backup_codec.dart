@@ -2,7 +2,11 @@ import 'dart:convert';
 
 import '../../features/debt/data/models/debt_model.dart';
 import '../../features/expense/data/models/expense_model.dart';
+import '../../features/inventory/data/models/stock_movement_model.dart';
+import '../../features/supplier/data/models/supplier_model.dart';
+import '../../features/cash/data/models/cash_session_model.dart';
 import '../../features/product/data/models/product_model.dart';
+import '../../features/product/domain/entities/product.dart';
 import '../../features/purchase/data/models/purchase_model.dart';
 import '../../features/shop/data/models/shop_model.dart';
 import '../../features/stock_opname/data/models/stock_adjustment_model.dart';
@@ -34,6 +38,9 @@ class BackupData {
   final List<StockAdjustmentModel> adjustments;
   final List<PurchaseModel> purchases;
   final List<ExpenseModel> expenses;
+  final List<StockMovementModel> movements;
+  final List<SupplierModel> suppliers;
+  final List<CashSessionModel> cashSessions;
   final int? invoiceCounter;
 
   const BackupData({
@@ -44,6 +51,9 @@ class BackupData {
     this.adjustments = const [],
     this.purchases = const [],
     this.expenses = const [],
+    this.movements = const [],
+    this.suppliers = const [],
+    this.cashSessions = const [],
     this.invoiceCounter,
   });
 }
@@ -52,9 +62,11 @@ class BackupData {
 ///
 /// Version history: 1 products/shop/transactions · 2 + kasbon, opname,
 /// discount, void · 3 + purchases, expenses, grosir · 4 + stock tracking,
-/// refund, kasbon cancellation. Older versions stay readable.
+/// refund, kasbon cancellation · 5 + stock movement ledger, suppliers,
+/// purchase supplierId, cash sessions, expense cashSessionId. Older versions
+/// stay readable (no ledger: the opening balance is created after restore).
 class BackupCodec {
-  static const int version = 4;
+  static const int version = 5;
 
   static Map<String, dynamic> encode(BackupData d) => {
         'version': version,
@@ -73,6 +85,8 @@ class BackupCodec {
               'wholesalePrice': p.wholesalePrice,
               'packName': p.packName,
               'packSize': p.packSize,
+              'unit': p.unit,
+              'units': p.unitsRaw,
               'trackStock': p.trackStockRaw,
             }
         ],
@@ -154,6 +168,7 @@ class BackupCodec {
             {
               'id': p.id,
               'supplier': p.supplier,
+              'supplierId': p.supplierId,
               'createdAtMs': p.createdAtMs,
               'note': p.note,
               'items': [
@@ -175,6 +190,57 @@ class BackupCodec {
               'amount': e.amount,
               'note': e.note,
               'dateMs': e.dateMs,
+              'cashSessionId': e.cashSessionId,
+            }
+        ],
+        'cashSessions': [
+          for (final c in d.cashSessions)
+            {
+              'id': c.id,
+              'openedAtMs': c.openedAtMs,
+              'openingBalance': c.openingBalance,
+              'entries': [
+                for (final e in c.entryModels)
+                  {
+                    'id': e.id,
+                    'isIn': e.isIn,
+                    'amount': e.amount,
+                    'note': e.note,
+                    'atMs': e.atMs,
+                  }
+              ],
+              'closedAtMs': c.closedAtMs,
+              'countedCash': c.countedCash,
+              'closingNote': c.closingNote,
+              'summary': c.summaryRaw,
+            }
+        ],
+        'suppliers': [
+          for (final s in d.suppliers)
+            {
+              'id': s.id,
+              'name': s.name,
+              'phone': s.phone,
+              'address': s.address,
+              'note': s.note,
+              'active': s.active,
+              'createdAtMs': s.createdAtMs,
+            }
+        ],
+        'stockMovements': [
+          for (final m in d.movements)
+            {
+              'id': m.id,
+              'productId': m.productId,
+              'productName': m.productName,
+              'type': m.typeRaw,
+              'delta': m.delta,
+              'previousStock': m.previousStock,
+              'resultingStock': m.resultingStock,
+              'referenceId': m.referenceId,
+              'createdAtMs': m.createdAtMs,
+              'reason': m.reason,
+              'unitCost': m.unitCost,
             }
         ],
         'invoiceCounter': d.invoiceCounter,
@@ -219,6 +285,13 @@ class BackupCodec {
           wholesalePrice: r.money(m, 'wholesalePrice', at),
           packName: r.text(m, 'packName', at),
           packSize: r.integer(m, 'packSize', at) ?? 0,
+          unit: r.text(m, 'unit', at),
+          unitsRaw: m['units'] is List
+              ? [
+                  for (final u in m['units'] as List)
+                    if (u is Map) ProductUnit.fromMap(u).toMap()
+                ]
+              : null,
           trackStockRaw: r.boolean(m, 'trackStock', at),
         );
       }),
@@ -313,6 +386,7 @@ class BackupCodec {
           (m, at) => PurchaseModel(
                 id: r.id(m, at, r.purchaseIds),
                 supplier: r.text(m, 'supplier', at),
+                supplierId: r.text(m, 'supplierId', at),
                 createdAtMs: r.timestamp(m, 'createdAtMs', at, required: true)!,
                 note: r.text(m, 'note', at),
                 itemModels: r.list(
@@ -338,6 +412,63 @@ class BackupCodec {
                 amount: r.money(m, 'amount', at, required: true),
                 note: r.text(m, 'note', at),
                 dateMs: r.timestamp(m, 'dateMs', at, required: true)!,
+                cashSessionId: r.text(m, 'cashSessionId', at),
+              )),
+      cashSessions: r.list(
+          root,
+          'cashSessions',
+          'Kas harian',
+          (m, at) => CashSessionModel(
+                id: r.id(m, at, r.cashSessionIds),
+                openedAtMs: r.timestamp(m, 'openedAtMs', at, required: true)!,
+                openingBalance: r.money(m, 'openingBalance', at),
+                entryModels: r.list(
+                    m,
+                    'entries',
+                    '$at, kas',
+                    (e, eat) => CashEntryModel(
+                          id: r.text(e, 'id', eat, required: true),
+                          isIn: e['isIn'] == true,
+                          amount: r.money(e, 'amount', eat, required: true),
+                          note: r.text(e, 'note', eat),
+                          atMs: r.timestamp(e, 'atMs', eat, required: true)!,
+                        )),
+                closedAtMs: r.timestamp(m, 'closedAtMs', at),
+                countedCash: r.optMoney(m, 'countedCash', at),
+                closingNote: r.text(m, 'closingNote', at),
+                summaryRaw: m['summary'] is Map ? m['summary'] as Map : null,
+              )),
+      suppliers: r.list(
+          root,
+          'suppliers',
+          'Supplier',
+          (m, at) => SupplierModel(
+                id: r.id(m, at, r.supplierIds),
+                name: r.text(m, 'name', at, required: true),
+                phone: r.text(m, 'phone', at),
+                address: r.text(m, 'address', at),
+                note: r.text(m, 'note', at),
+                active: m['active'] is bool ? m['active'] as bool : true,
+                createdAtMs: r.timestamp(m, 'createdAtMs', at, required: true)!,
+              )),
+      movements: r.list(
+          root,
+          'stockMovements',
+          'Riwayat stok',
+          (m, at) => StockMovementModel(
+                id: r.id(m, at, r.movementIds),
+                productId: r.text(m, 'productId', at, required: true),
+                productName: r.text(m, 'productName', at),
+                typeRaw: r.text(m, 'type', at, required: true),
+                delta: r.integer(m, 'delta', at, min: null) ?? 0,
+                previousStock:
+                    r.integer(m, 'previousStock', at, min: null) ?? 0,
+                resultingStock:
+                    r.integer(m, 'resultingStock', at, min: null) ?? 0,
+                referenceId: r.text(m, 'referenceId', at),
+                createdAtMs: r.timestamp(m, 'createdAtMs', at, required: true)!,
+                reason: r.text(m, 'reason', at),
+                unitCost: r.money(m, 'unitCost', at),
               )),
       invoiceCounter:
           root['invoiceCounter'] is int ? root['invoiceCounter'] as int : null,
@@ -357,6 +488,9 @@ class _Reader {
   final adjustmentIds = <String>{};
   final purchaseIds = <String>{};
   final expenseIds = <String>{};
+  final movementIds = <String>{};
+  final supplierIds = <String>{};
+  final cashSessionIds = <String>{};
 
   static const _maxMoney = 1e12;
 

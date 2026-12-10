@@ -29,13 +29,15 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       packName: fields[9] == null ? '' : fields[9] as String,
       packSize: fields[10] == null ? 0 : fields[10] as int,
       trackStockRaw: fields[11] as bool?,
+      unit: fields[12] == null ? '' : fields[12] as String,
+      unitsRaw: (fields[13] as List?)?.cast<dynamic>(),
     );
   }
 
   @override
   void write(BinaryWriter writer, ProductModel obj) {
     writer
-      ..writeByte(12)
+      ..writeByte(14)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -59,7 +61,11 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       ..writeByte(10)
       ..write(obj.packSize)
       ..writeByte(11)
-      ..write(obj.trackStockRaw);
+      ..write(obj.trackStockRaw)
+      ..writeByte(12)
+      ..write(obj.unit)
+      ..writeByte(13)
+      ..write(obj.unitsRaw);
   }
 
   @override

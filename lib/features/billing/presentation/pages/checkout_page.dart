@@ -93,6 +93,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 productName: c.product.name,
                 quantity: c.quantity,
                 unitPrice: c.unitPrice,
+                lineTotal: c.total,
               ),
           ],
           discountAmount: billing.discountAmount,

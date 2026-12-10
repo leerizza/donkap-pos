@@ -41,22 +41,10 @@ class _ProductFormPageState extends State<ProductFormPage> {
           : '');
   late final _wsPrice =
       TextEditingController(text: _money(widget.product?.wholesalePrice));
-  late String _packName = widget.product?.packName ?? '';
-  late final _packSize = TextEditingController(
-      text: (widget.product?.packSize ?? 0) > 1
-          ? '${widget.product!.packSize}'
-          : '');
+  late final _unit = TextEditingController(text: widget.product?.unit);
+  late List<ProductUnit> _units = [...?widget.product?.units];
   late bool _showExtra = (widget.product?.hasWholesale ?? false) ||
-      (widget.product?.hasPack ?? false);
-
-  static const _packOptions = [
-    'Dus',
-    'Pak',
-    'Renceng',
-    'Slop',
-    'Karton',
-    'Lusin'
-  ];
+      (widget.product?.units.isNotEmpty ?? false);
 
   bool get _isEdit => widget.product != null;
 
@@ -73,11 +61,39 @@ class _ProductFormPageState extends State<ProductFormPage> {
       _stock,
       _wsQty,
       _wsPrice,
-      _packSize
+      _unit
     ]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  String get _unitLabel =>
+      _unit.text.trim().isEmpty ? 'pcs' : _unit.text.trim();
+
+  Future<void> _editUnit(int? index) async {
+    final result = await showModalBottomSheet<(ProductUnit?,)>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => UnitSheet(
+          existing: index == null ? null : _units[index],
+          baseUnit: _unitLabel,
+          others: [
+            for (final (i, u) in _units.indexed)
+              if (i != index) u.name.toLowerCase()
+          ]),
+    );
+    if (result == null) return;
+    setState(() {
+      final u = result.$1;
+      if (index == null) {
+        if (u != null) _units = [..._units, u];
+      } else {
+        _units = [..._units]..removeAt(index);
+        if (u != null) _units.insert(index, u);
+      }
+    });
   }
 
   Future<void> _scan() async {
@@ -99,16 +115,22 @@ class _ProductFormPageState extends State<ProductFormPage> {
     if (!_formKey.currentState!.validate()) return;
     final barcode = _barcode.text.trim();
     final products = context.read<ProductBloc>().state.products;
-    final duplicate = barcode.isNotEmpty &&
-        products.any((p) => p.barcode == barcode && p.id != widget.product?.id);
-    if (duplicate) {
-      showAppSnack(context, 'Barcode $barcode sudah dipakai produk lain',
-          tone: Tone.danger);
+    final own = [barcode, ..._units.map((u) => u.barcode)]
+        .where((b) => b.isNotEmpty)
+        .toList();
+    final repeated = own.where((b) => own.indexOf(b) != own.lastIndexOf(b));
+    final taken = own.where((b) => products
+        .any((p) => p.id != widget.product?.id && p.allBarcodes.contains(b)));
+    final clash = repeated.followedBy(taken).firstOrNull;
+    if (clash != null) {
+      showAppSnack(context, 'Barcode $clash sudah dipakai', tone: Tone.danger);
       return;
     }
 
-    final product = Product(
-      id: widget.product?.id ?? const Uuid().v4(),
+    final base = widget.product ??
+        Product(id: const Uuid().v4(), name: '', barcode: '', price: 0);
+    final first = _units.firstOrNull;
+    final product = base.copyWith(
       name: _name.text.trim(),
       barcode: barcode,
       price: AppFormatters.parseMoney(_price.text),
@@ -118,8 +140,10 @@ class _ProductFormPageState extends State<ProductFormPage> {
       category: _category,
       wholesaleMinQty: int.tryParse(_wsQty.text) ?? 0,
       wholesalePrice: AppFormatters.parseMoney(_wsPrice.text),
-      packName: (int.tryParse(_packSize.text) ?? 0) > 1 ? _packName : '',
-      packSize: _packName.isEmpty ? 0 : int.tryParse(_packSize.text) ?? 0,
+      packName: first?.name ?? '',
+      packSize: first?.size ?? 0,
+      unit: _unit.text.trim(),
+      extraUnits: _units,
     );
     context
         .read<ProductBloc>()
@@ -319,34 +343,36 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                const FieldLabel('Satuan besar', hint: 'untuk tambah cepat'),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final n in {
-                    ..._packOptions,
-                    if (_packName.isNotEmpty) _packName
-                  })
-                    ChoiceChip(
-                      label: Text(n),
-                      selected: _packName == n,
-                      onSelected: (sel) =>
-                          setState(() => _packName = sel ? n : ''),
-                    ),
-                ]),
-                if (_packName.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _packSize,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: 'Isi 1 $_packName',
-                      suffixText: 'pcs',
-                    ),
-                    validator: (v) => (int.tryParse(v ?? '') ?? 0) < 2
-                        ? 'Isi minimal 2 pcs'
-                        : null,
+                const FieldLabel('Satuan',
+                    hint: 'stok selalu dihitung dalam satuan dasar'),
+                TextFormField(
+                  controller: _unit,
+                  decoration: const InputDecoration(
+                      labelText: 'Satuan dasar', hintText: 'pcs'),
+                  onChanged: (_) => setState(() {}),
+                ),
+                for (final (i, u) in _units.indexed)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('1 ${u.name} = ${u.size} $_unitLabel',
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text([
+                      u.price > 0
+                          ? AppFormatters.rupiah(u.price)
+                          : 'Harga ikut harga satuan',
+                      if (u.barcode.isNotEmpty) 'barcode ${u.barcode}',
+                    ].join(' · ')),
+                    trailing: const Icon(Icons.edit_outlined),
+                    onTap: () => _editUnit(i),
                   ),
-                ],
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => _editUnit(null),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Tambah satuan (Pak, Dus…)'),
+                  ),
+                ),
               ]),
             const SizedBox(height: 12),
             _section(
@@ -449,6 +475,150 @@ class _MarginPreview extends StatelessWidget {
               '${AppFormatters.rupiah(margin.abs())} (${pct.toStringAsFixed(0)}%)',
               style: TextStyle(fontWeight: FontWeight.w800, color: tone.color)),
         ],
+      ),
+    );
+  }
+}
+
+/// Add/edit one bigger unit. Pops `(unit,)`, or `(null,)` to remove it.
+class UnitSheet extends StatefulWidget {
+  final ProductUnit? existing;
+  final String baseUnit;
+  final List<String> others;
+
+  const UnitSheet(
+      {super.key,
+      this.existing,
+      required this.baseUnit,
+      this.others = const []});
+
+  @override
+  State<UnitSheet> createState() => _UnitSheetState();
+}
+
+class _UnitSheetState extends State<UnitSheet> {
+  final _key = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.existing?.name);
+  late final _size = TextEditingController(
+      text: widget.existing == null ? '' : '${widget.existing!.size}');
+  late final _price = TextEditingController(
+      text: (widget.existing?.price ?? 0) > 0
+          ? AppFormatters.number(widget.existing!.price)
+          : '');
+  late final _barcode = TextEditingController(text: widget.existing?.barcode);
+
+  @override
+  void dispose() {
+    for (final c in [_name, _size, _price, _barcode]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_key.currentState!.validate()) return;
+    Navigator.pop(context, (
+      ProductUnit(
+        name: _name.text.trim(),
+        size: int.parse(_size.text),
+        price: AppFormatters.parseMoney(_price.text),
+        barcode: _barcode.text.trim(),
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Form(
+          key: _key,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.existing == null ? 'Tambah satuan' : 'Ubah satuan',
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final n in ProductUnit.presets)
+                  ChoiceChip(
+                    label: Text(n),
+                    selected: _name.text == n,
+                    onSelected: (_) => setState(() => _name.text = n),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Nama satuan'),
+                onChanged: (_) => setState(() {}),
+                validator: (v) {
+                  final n = (v ?? '').trim();
+                  if (n.isEmpty) return 'Isi nama satuan';
+                  if (widget.others.contains(n.toLowerCase())) {
+                    return 'Satuan $n sudah ada';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _size,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                    labelText:
+                        'Isi 1 ${_name.text.trim().isEmpty ? 'satuan' : _name.text.trim()}',
+                    suffixText: widget.baseUnit),
+                validator: (v) => (int.tryParse(v ?? '') ?? 0) < 2
+                    ? 'Isi minimal 2 ${widget.baseUnit}'
+                    : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _price,
+                keyboardType: TextInputType.number,
+                inputFormatters: [ThousandsInputFormatter()],
+                decoration: const InputDecoration(
+                    labelText: 'Harga jual per satuan ini (opsional)',
+                    helperText: 'Kosongkan bila ikut harga satuan dasar',
+                    prefixText: 'Rp '),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _barcode,
+                decoration: InputDecoration(
+                  labelText: 'Barcode satuan ini (opsional)',
+                  suffixIcon: IconButton(
+                    tooltip: 'Scan barcode',
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    onPressed: () async {
+                      final code = await context.push<String>('/scanner');
+                      if (code != null && code.isNotEmpty) {
+                        setState(() => _barcode.text = code);
+                      }
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: _save, child: const Text('Simpan')),
+              if (widget.existing != null)
+                TextButton(
+                  onPressed: () => Navigator.pop(context, (null,)),
+                  style:
+                      TextButton.styleFrom(foregroundColor: AppColors.danger),
+                  child: const Text('Hapus satuan'),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

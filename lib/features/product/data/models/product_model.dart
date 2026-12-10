@@ -44,7 +44,15 @@ class ProductModel extends Product {
   @HiveField(11)
   final bool? trackStockRaw;
 
-  const ProductModel({
+  @override
+  @HiveField(12, defaultValue: '')
+  final String unit;
+
+  /// [ProductUnit.toMap] list; null for products without extra units.
+  @HiveField(13)
+  final List? unitsRaw;
+
+  ProductModel({
     required this.id,
     required this.name,
     required this.barcode,
@@ -57,6 +65,8 @@ class ProductModel extends Product {
     this.packName = '',
     this.packSize = 0,
     this.trackStockRaw,
+    this.unit = '',
+    this.unitsRaw,
   }) : super(
           id: id,
           name: name,
@@ -70,6 +80,11 @@ class ProductModel extends Product {
           packName: packName,
           packSize: packSize,
           trackStock: trackStockRaw ?? stock > 0,
+          unit: unit,
+          extraUnits: [
+            for (final m in unitsRaw ?? const [])
+              if (m is Map) ProductUnit.fromMap(m)
+          ],
         );
 
   factory ProductModel.fromEntity(Product product) {
@@ -86,6 +101,10 @@ class ProductModel extends Product {
       packName: product.packName,
       packSize: product.packSize,
       trackStockRaw: product.trackStock,
+      unit: product.unit,
+      unitsRaw: product.extraUnits.isEmpty
+          ? null
+          : [for (final u in product.extraUnits) u.toMap()],
     );
   }
 }

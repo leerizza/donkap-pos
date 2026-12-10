@@ -53,16 +53,21 @@ class PurchaseModel extends Purchase {
   @override
   @HiveField(4)
   final String note;
+  @override
+  @HiveField(5, defaultValue: '')
+  final String supplierId;
 
   PurchaseModel({
     required this.id,
     this.supplier = '',
+    this.supplierId = '',
     required this.createdAtMs,
     required this.itemModels,
     this.note = '',
   }) : super(
           id: id,
           supplier: supplier,
+          supplierId: supplierId,
           createdAt: DateTime.fromMillisecondsSinceEpoch(createdAtMs),
           items: itemModels,
           note: note,
@@ -71,6 +76,7 @@ class PurchaseModel extends Purchase {
   factory PurchaseModel.fromEntity(Purchase p) => PurchaseModel(
         id: p.id,
         supplier: p.supplier,
+        supplierId: p.supplierId,
         createdAtMs: p.createdAt.millisecondsSinceEpoch,
         itemModels: p.items.map(PurchaseItemModel.fromEntity).toList(),
         note: p.note,

@@ -35,7 +35,7 @@ class PurchaseListPage extends StatelessWidget {
                   icon: Icons.local_shipping_outlined,
                   title: 'Belum ada barang masuk',
                   message:
-                      'Catat belanja dari supplier: stok bertambah otomatis dan harga modal ikut diperbarui.',
+                      'Catat belanja dari supplier: stok bertambah otomatis dan harga modal dihitung rata-rata.',
                   action: FilledButton.icon(
                     onPressed: () => context.push('/purchases/new'),
                     icon: const Icon(Icons.add_rounded),

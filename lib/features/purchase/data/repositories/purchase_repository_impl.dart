@@ -2,7 +2,11 @@ import 'package:fpdart/fpdart.dart';
 import '../../../../core/data/hive_database.dart';
 import '../../../../core/data/operation_journal.dart';
 import '../../../../core/error/failure.dart';
+import '../../../inventory/data/stock_ledger.dart';
+import '../../../inventory/domain/entities/stock_movement.dart';
 import '../../../product/data/models/product_model.dart';
+import '../../../supplier/data/supplier_directory.dart';
+import '../../domain/average_cost.dart';
 import '../../domain/entities/purchase.dart';
 import '../../domain/repositories/purchase_repository.dart';
 import '../models/purchase_model.dart';
@@ -23,23 +27,31 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   }
 
   @override
-  Future<Either<Failure, void>> commitPurchase(Purchase purchase) {
+  Future<Either<Failure, void>> commitPurchase(Purchase input) {
     return journal.run(() async {
       try {
         await journal.applyPending();
-        if (HiveDatabase.purchaseBox.containsKey(purchase.id)) {
+        if (HiveDatabase.purchaseBox.containsKey(input.id)) {
           return const Right(null);
         }
+        final (purchase, supplierWrites) = SupplierDirectory.resolve(input);
         final qty = <String, int>{};
-        final cost = <String, double>{};
+        final spent = <String, double>{};
+        final costedQty = <String, int>{};
         for (final i in purchase.items) {
           qty.update(i.productId, (q) => q + i.quantity,
               ifAbsent: () => i.quantity);
-          if (i.unitCost > 0) cost[i.productId] = i.unitCost;
+          if (i.unitCost > 0) {
+            spent.update(i.productId, (v) => v + i.unitCost * i.quantity,
+                ifAbsent: () => i.unitCost * i.quantity);
+            costedQty.update(i.productId, (q) => q + i.quantity,
+                ifAbsent: () => i.quantity);
+          }
         }
         final writes = <JournalWrite>[
           JournalWrite(HiveDatabase.purchaseBoxName, purchase.id,
               PurchaseModel.fromEntity(purchase)),
+          ...supplierWrites,
         ];
         for (final e in qty.entries) {
           final p = HiveDatabase.productBox.get(e.key);
@@ -50,16 +62,38 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             return Left(
                 ValidationFailure('$name sudah dihapus dari daftar produk.'));
           }
-          // Buying stock for an untracked product starts tracking it; the
-          // purchase form tells the user before saving.
+          // Buying stock for an untracked product starts tracking it from 0;
+          // the purchase form tells the user before saving.
+          final before = p.trackStock ? p.stock : 0;
+          final unitCost = costedQty.containsKey(p.id)
+              ? spent[p.id]! / costedQty[p.id]!
+              : 0.0;
           writes.add(JournalWrite(
             HiveDatabase.productBoxName,
             p.id,
             ProductModel.fromEntity(p.copyWith(
-              stock: (p.trackStock ? p.stock : 0) + e.value,
+              stock: before + e.value,
               trackStock: true,
-              costPrice: cost[p.id] ?? p.costPrice,
+              costPrice: AverageCost.after(
+                stockBefore: before,
+                costBefore: p.costPrice,
+                quantity: costedQty[p.id] ?? 0,
+                unitCost: unitCost,
+              ),
             )),
+          ));
+          writes.add(StockLedger.entry(
+            referenceId: 'purchase-${purchase.id}',
+            productId: p.id,
+            productName: p.name,
+            type: StockMovementType.purchase,
+            previousStock: before,
+            resultingStock: before + e.value,
+            at: purchase.createdAt,
+            reason: purchase.supplier.isEmpty
+                ? 'Barang masuk'
+                : 'Dari ${purchase.supplier}',
+            unitCost: unitCost,
           ));
         }
         await journal.commit('purchase-${purchase.id}', 'purchase', writes);

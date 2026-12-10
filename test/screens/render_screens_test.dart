@@ -5,6 +5,9 @@
 // To also save screenshots for visual review:
 //   RENDER_SCREENS=build/screens flutter test test/screens
 // Output: <dir>/<variant>/<screen>.png at 1.5x (Galaxy J2 Prime density).
+import 'package:billing_app/features/cash/data/models/cash_session_model.dart';
+import 'package:billing_app/features/purchase/data/models/purchase_model.dart';
+import 'package:billing_app/features/supplier/data/models/supplier_model.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -38,8 +41,14 @@ Future<void> _loadFonts() async {
     jakarta.addFont(bytes('assets/fonts/PlusJakartaSans-$w.ttf'));
   }
   await jakarta.load();
-  final flutterRoot = File(Platform.resolvedExecutable).parent.parent.parent
-      .parent.parent.parent.path; // .../bin/cache/dart-sdk/bin/dart
+  final flutterRoot = File(Platform.resolvedExecutable)
+      .parent
+      .parent
+      .parent
+      .parent
+      .parent
+      .parent
+      .path; // .../bin/cache/dart-sdk/bin/dart
   final icons = FontLoader('MaterialIcons')
     ..addFont(bytes(
         '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf'));
@@ -73,6 +82,18 @@ Future<void> _seed() async {
           wholesalePrice: i == 0 ? 3200 : 0,
           packName: i == 0 ? 'Dus' : '',
           packSize: i == 0 ? 40 : 0,
+          unit: i == 0 ? 'bungkus' : '',
+          unitsRaw: i == 0
+              ? [
+                  {
+                    'name': 'Dus',
+                    'size': 40,
+                    'barcode': '8990040',
+                    'price': 120000
+                  },
+                  {'name': 'Renteng', 'size': 5, 'barcode': '', 'price': 0},
+                ]
+              : null,
         ));
   }
   await HiveDatabase.shopBox.put(
@@ -92,7 +113,14 @@ Future<void> _seed() async {
           id: 't$i',
           createdAtMs: at.millisecondsSinceEpoch,
           invoiceNumberRaw: 'INV-${(20 + i).toString().padLeft(4, '0')}',
-          paymentMethodRaw: ['cash', 'qris', 'kasbon', 'cash', 'transfer', 'cash'][i],
+          paymentMethodRaw: [
+            'cash',
+            'qris',
+            'kasbon',
+            'cash',
+            'transfer',
+            'cash'
+          ][i],
           cashReceivedRaw: 50000,
           customerNameRaw: i == 2 ? 'Bu Ani' : '',
           voidedAtMs: i == 4 ? at.millisecondsSinceEpoch : null,
@@ -126,13 +154,15 @@ Future<void> _seed() async {
         phone: '081234567890',
         amount: 28500,
         note: 'Belanja INV-0022',
-        createdAtMs: now.subtract(const Duration(days: 3)).millisecondsSinceEpoch,
+        createdAtMs:
+            now.subtract(const Duration(days: 3)).millisecondsSinceEpoch,
         transactionId: 't2',
         paymentModels: [
           DebtPaymentModel(
               id: 'pay1',
               amount: 10000,
-              paidAtMs: now.subtract(const Duration(days: 1)).millisecondsSinceEpoch),
+              paidAtMs:
+                  now.subtract(const Duration(days: 1)).millisecondsSinceEpoch),
         ],
       ));
   await HiveDatabase.debtBox.put(
@@ -141,7 +171,8 @@ Future<void> _seed() async {
         id: 'd2',
         customerName: 'Pak Budi Santoso',
         amount: 125000,
-        createdAtMs: now.subtract(const Duration(days: 9)).millisecondsSinceEpoch,
+        createdAtMs:
+            now.subtract(const Duration(days: 9)).millisecondsSinceEpoch,
       ));
   await HiveDatabase.expenseBox.put(
       'e1',
@@ -150,6 +181,67 @@ Future<void> _seed() async {
           category: 'Listrik & Air',
           amount: 150000,
           dateMs: now.millisecondsSinceEpoch));
+  await HiveDatabase.supplierBox.put(
+      'sup1',
+      SupplierModel(
+          id: 'sup1',
+          name: 'CV Sumber Rejeki Makmur Abadi',
+          phone: '0811 2233 4455',
+          address: 'Pasar Baru Blok C-12',
+          createdAtMs: now.millisecondsSinceEpoch));
+  await HiveDatabase.purchaseBox.put(
+      'pu1',
+      PurchaseModel(
+          id: 'pu1',
+          supplier: 'CV Sumber Rejeki Makmur Abadi',
+          supplierId: 'sup1',
+          createdAtMs:
+              now.subtract(const Duration(days: 2)).millisecondsSinceEpoch,
+          itemModels: const [
+            PurchaseItemModel(
+                productId: 'p0',
+                productName: 'Indomie Goreng',
+                quantity: 40,
+                unitCost: 2800),
+          ]));
+  final shiftStart = now.subtract(const Duration(hours: 6));
+  await HiveDatabase.cashSessionBox.put(
+      'cs1',
+      CashSessionModel(
+          id: 'cs1',
+          openedAtMs: now
+              .subtract(const Duration(days: 1, hours: 8))
+              .millisecondsSinceEpoch,
+          openingBalance: 200000,
+          closedAtMs:
+              now.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+          countedCash: 452000,
+          summaryRaw: const {
+            'openingBalance': 200000,
+            'cashSales': 310000,
+            'kasbonPayments': 25000,
+            'cashIn': 0,
+            'refunds': 18000,
+            'cashOut': 50000,
+            'cashExpenses': 15000,
+            'nonCashSales': 120000,
+          }));
+  await HiveDatabase.cashSessionBox.put(
+      'cs2',
+      CashSessionModel(
+          id: 'cs2',
+          openedAtMs: shiftStart.millisecondsSinceEpoch,
+          openingBalance: 150000,
+          entryModels: [
+            CashEntryModel(
+                id: 'ce1',
+                isIn: false,
+                amount: 100000,
+                note: 'Setor ke bank',
+                atMs: now
+                    .subtract(const Duration(hours: 1))
+                    .millisecondsSinceEpoch),
+          ]));
   await HiveDatabase.settingsBox.put('camera_on', false);
   await HiveDatabase.settingsBox
       .put('last_backup_ms', now.millisecondsSinceEpoch);
@@ -191,8 +283,8 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      await tester.pumpWidget(
-          const RepaintBoundary(key: rootKey, child: MyApp()));
+      await tester
+          .pumpWidget(const RepaintBoundary(key: rootKey, child: MyApp()));
 
       Future<void> settle() async {
         for (var i = 0; i < 12; i++) {
@@ -220,9 +312,8 @@ void main() {
       }
 
       await go('/', '01_kasir_kosong');
-      final billing = tester
-          .element(find.byType(Scaffold).first)
-          .read<BillingBloc>();
+      final billing =
+          tester.element(find.byType(Scaffold).first).read<BillingBloc>();
       final products = HiveDatabase.productBox.values.toList();
       billing
         ..add(AddProductToCartEvent(products[0], quantity: 12))
@@ -241,6 +332,15 @@ void main() {
           extra: HiveDatabase.transactionBox.get('t0'));
       await go('/stock-opname', '12_stock_opname');
       await go('/expenses', '13_pengeluaran');
+      final p0 = HiveDatabase.productBox.get('p0');
+      await go('/products/edit/p0', '14_ubah_produk_satuan', extra: p0);
+      await go('/products/history', '15_riwayat_stok', extra: p0);
+      await go('/suppliers', '16_supplier');
+      await go('/suppliers/detail', '17_supplier_detail', extra: 'sup1');
+      await go('/cash', '18_kas_harian');
+      await go('/cash/session', '19_tutup_kasir', extra: 'cs1');
+      await go('/restock', '20_saran_belanja');
+      await go('/products/import', '21_impor_produk');
 
       debugDisableShadows = true;
       await tester.runAsync(db.dispose);

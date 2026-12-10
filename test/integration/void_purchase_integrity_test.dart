@@ -122,7 +122,9 @@ void main() {
           ],
         );
 
-    test('stok bertambah, modal diperbarui, kirim ganda diabaikan', () async {
+    test(
+        'stok bertambah, modal jadi rata-rata tertimbang, kirim ganda diabaikan',
+        () async {
       await TempHive.product('a', stock: 5, cost: 3000);
       final repo = PurchaseRepositoryImpl(journal);
       expect((await repo.commitPurchase(purchase('b1', 10, 3200))).isRight(),
@@ -130,7 +132,8 @@ void main() {
       expect((await repo.commitPurchase(purchase('b1', 10, 3200))).isRight(),
           isTrue);
       expect(stockOf('a'), 15);
-      expect(HiveDatabase.productBox.get('a')!.costPrice, 3200);
+      // (5 × 3000 + 10 × 3200) / 15 = 3133,33 → 3133
+      expect(HiveDatabase.productBox.get('a')!.costPrice, 3133);
       expect(HiveDatabase.purchaseBox.length, 1);
     });
 

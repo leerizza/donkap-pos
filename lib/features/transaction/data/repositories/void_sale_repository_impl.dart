@@ -4,6 +4,8 @@ import '../../../../core/data/hive_database.dart';
 import '../../../../core/data/operation_journal.dart';
 import '../../../../core/error/failure.dart';
 import '../../../debt/data/models/debt_model.dart';
+import '../../../inventory/data/stock_ledger.dart';
+import '../../../inventory/domain/entities/stock_movement.dart';
 import '../../../product/data/models/product_model.dart';
 import '../../domain/entities/transaction.dart';
 import '../../domain/repositories/void_sale_repository.dart';
@@ -53,16 +55,27 @@ class VoidSaleRepositoryImpl implements VoidSaleRepository {
             voidedAt: now, voidReason: reason, refundAmount: refund));
         final writes = <JournalWrite>[
           JournalWrite(HiveDatabase.transactionBoxName, tx.id, voided),
-          for (final e in restored.entries)
-            JournalWrite(
-              HiveDatabase.productBoxName,
-              e.key,
-              ProductModel.fromEntity(HiveDatabase.productBox
-                  .get(e.key)!
-                  .copyWith(
-                      stock:
-                          HiveDatabase.productBox.get(e.key)!.stock + e.value)),
-            ),
+          for (final e in restored.entries) ...() {
+            final p = HiveDatabase.productBox.get(e.key)!;
+            return [
+              JournalWrite(HiveDatabase.productBoxName, e.key,
+                  ProductModel.fromEntity(p.copyWith(stock: p.stock + e.value))),
+              StockLedger.entry(
+                referenceId: 'void-${tx.id}',
+                productId: p.id,
+                productName: p.name,
+                type: StockMovementType.saleReversal,
+                previousStock: p.stock,
+                resultingStock: p.stock + e.value,
+                at: now,
+                reason: '${tx.invoiceNumber}: $reason',
+                unitCost: tx.items
+                    .where((i) => i.productId == p.id)
+                    .first
+                    .costPrice,
+              ),
+            ];
+          }(),
           for (final d in debts)
             JournalWrite(HiveDatabase.debtBoxName, d.id,
                 DebtModel.fromEntity(d.copyWith(cancelledAt: now))),

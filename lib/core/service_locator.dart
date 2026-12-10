@@ -1,4 +1,9 @@
 import 'package:get_it/get_it.dart';
+import '../../features/cash/data/repositories/cash_repository.dart';
+import '../../features/product/data/import/product_import_service.dart';
+import '../../features/cash/presentation/bloc/cash_bloc.dart';
+import '../../features/supplier/data/repositories/supplier_repository.dart';
+import '../../features/supplier/presentation/bloc/supplier_bloc.dart';
 import '../../features/product/data/repositories/product_repository_impl.dart';
 import '../../features/product/domain/repositories/product_repository.dart';
 import '../../features/product/domain/usecases/product_usecases.dart';
@@ -80,7 +85,7 @@ Future<void> init() async {
 
   // Repository
   sl.registerLazySingleton<ProductRepository>(
-    () => ProductRepositoryImpl(),
+    () => ProductRepositoryImpl(sl()),
   );
 
   // Features - Shop
@@ -115,15 +120,15 @@ Future<void> init() async {
   sl.registerFactory(
     () => StockAdjustmentBloc(
       getStockAdjustmentsUseCase: sl(),
-      saveStockAdjustmentUseCase: sl(),
+      commitStockChangeUseCase: sl(),
     ),
   );
 
   sl.registerLazySingleton(() => GetStockAdjustmentsUseCase(sl()));
-  sl.registerLazySingleton(() => SaveStockAdjustmentUseCase(sl()));
+  sl.registerLazySingleton(() => CommitStockChangeUseCase(sl()));
 
   sl.registerLazySingleton<StockAdjustmentRepository>(
-    () => StockAdjustmentRepositoryImpl(),
+    () => StockAdjustmentRepositoryImpl(sl()),
   );
 
   // Features - Kasbon
@@ -150,6 +155,11 @@ Future<void> init() async {
       () => PurchaseRepositoryImpl(sl()));
 
   // Features - Pengeluaran
+  sl.registerLazySingleton(() => SupplierRepository());
+  sl.registerLazySingleton(() => CashRepository());
+  sl.registerLazySingleton(() => ProductImportService(sl()));
+  sl.registerFactory(() => CashBloc(sl()));
+  sl.registerFactory(() => SupplierBloc(sl()));
   sl.registerFactory(() => ExpenseBloc(
       getExpensesUseCase: sl(),
       saveExpenseUseCase: sl(),

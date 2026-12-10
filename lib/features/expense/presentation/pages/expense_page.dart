@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../domain/entities/expense.dart';
+import '../../../cash/presentation/bloc/cash_bloc.dart';
 import '../bloc/expense_bloc.dart';
 
 IconData expenseIcon(String category) => switch (category) {
@@ -135,6 +136,8 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
           : AppFormatters.number(widget.expense!.amount));
   late final _note = TextEditingController(text: widget.expense?.note ?? '');
   late DateTime _date = widget.expense?.date ?? DateTime.now();
+  late final String? _openShift = context.read<CashBloc>().state.open?.id;
+  bool _fromDrawer = true;
 
   @override
   void dispose() {
@@ -163,6 +166,8 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
           amount: AppFormatters.parseMoney(_amount.text),
           note: _note.text.trim(),
           date: _date,
+          cashSessionId: widget.expense?.cashSessionId ??
+              (_fromDrawer ? _openShift ?? '' : ''),
         )));
     Navigator.pop(context);
     showAppSnack(context, 'Pengeluaran tersimpan', tone: Tone.success);
@@ -247,6 +252,14 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
               icon: const Icon(Icons.event_rounded),
               label: Text('Tanggal: ${AppFormatters.date(_date)}'),
             ),
+            if (widget.expense == null && _openShift != null)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Diambil dari uang laci kasir'),
+                subtitle: const Text('Mengurangi saldo kas saat tutup kasir'),
+                value: _fromDrawer,
+                onChanged: (v) => setState(() => _fromDrawer = v),
+              ),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: amount > 0 ? _save : null,
