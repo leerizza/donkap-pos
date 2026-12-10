@@ -24,9 +24,18 @@ class PurchaseState extends Equatable {
   final List<Purchase> purchases;
   final bool loaded;
   final String? error;
+  final bool submitting;
 
-  const PurchaseState(
-      {this.purchases = const [], this.loaded = false, this.error});
+  /// Id of the purchase that was just stored durably (one-shot).
+  final String? savedId;
+
+  const PurchaseState({
+    this.purchases = const [],
+    this.loaded = false,
+    this.error,
+    this.submitting = false,
+    this.savedId,
+  });
 
   /// Supplier names used before, most recent first.
   List<String> get suppliers {
@@ -39,7 +48,7 @@ class PurchaseState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [purchases, loaded, error];
+  List<Object?> get props => [purchases, loaded, error, submitting, savedId];
 }
 
 class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
@@ -59,11 +68,21 @@ class PurchaseBloc extends Bloc<PurchaseEvent, PurchaseState> {
       );
     });
     on<SavePurchase>((event, emit) async {
+      if (state.submitting) return;
+      emit(PurchaseState(
+          purchases: state.purchases, loaded: state.loaded, submitting: true));
       final result = await savePurchaseUseCase(event.purchase);
-      result.fold(
-        (f) => emit(PurchaseState(
+      await result.fold(
+        (f) async => emit(PurchaseState(
             purchases: state.purchases, loaded: true, error: f.message)),
-        (_) => add(LoadPurchases()),
+        (_) async {
+          final list = await getPurchasesUseCase(NoParams());
+          emit(PurchaseState(
+            purchases: list.getOrElse((_) => state.purchases),
+            loaded: true,
+            savedId: event.purchase.id,
+          ));
+        },
       );
     });
   }

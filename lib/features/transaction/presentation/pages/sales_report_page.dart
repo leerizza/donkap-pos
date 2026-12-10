@@ -8,7 +8,10 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/utils/export_service.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../debt/domain/entities/debt.dart';
+import '../../../debt/presentation/bloc/debt_bloc.dart';
 import '../../../expense/presentation/bloc/expense_bloc.dart';
+import '../../domain/report_summary.dart';
 import '../../domain/entities/transaction.dart';
 import '../bloc/transaction_bloc.dart';
 
@@ -179,7 +182,7 @@ class _SalesReportPageState extends State<SalesReportPage> {
                 ? const Center(child: CircularProgressIndicator())
                 : TabBarView(
                     children: [
-                      _SummaryView(sales: sales, period: _period),
+                      _SummaryView(transactions: all, period: _period),
                       _HistoryView(transactions: inPeriod),
                     ],
                   ),
@@ -193,136 +196,142 @@ class _SalesReportPageState extends State<SalesReportPage> {
 // ── Ringkasan ────────────────────────────────────────────────────────────────
 
 class _SummaryView extends StatelessWidget {
-  final List<Transaction> sales;
+  final List<Transaction> transactions;
   final _Period period;
 
-  const _SummaryView({required this.sales, required this.period});
+  const _SummaryView({required this.transactions, required this.period});
 
   @override
   Widget build(BuildContext context) {
-    if (sales.isEmpty) {
-      return const EmptyState(
-        icon: Icons.insights_rounded,
-        title: 'Belum ada penjualan',
-        message: 'Penjualan di periode ini akan muncul di sini.',
-      );
-    }
-
-    final revenue = sales.fold(0.0, (s, t) => s + t.totalAmount);
-    final profit = sales.fold(0.0, (s, t) => s + t.profit);
-    final unknownCost = sales.where((t) => t.hasUnknownCost).length;
-    final itemsSold = sales.fold(0, (s, t) => s + t.itemCount);
+    final now = DateTime.now();
+    final start = period.start(now);
+    final end = DateTime(now.year, now.month, now.day + 1);
+    final expenses = context.select<ExpenseBloc, double>(
+        (b) => b.state.totalBetween(start ?? DateTime(2000), end));
+    final debts = context.select<DebtBloc, List<Debt>>((b) => b.state.debts);
+    final summary = ReportSummary.compute(
+      transactions: transactions,
+      debts: debts,
+      expenses: expenses,
+      start: start,
+      end: end,
+    );
+    final sales = transactions
+        .where((t) =>
+            !t.isVoided && (start == null || !t.createdAt.isBefore(start)))
+        .toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.45,
-          children: [
-            StatTile(
-              label: 'Omzet',
-              value: AppFormatters.rupiah(revenue),
-              icon: Icons.payments_rounded,
+        _ProfitCard(summary: summary),
+        const SizedBox(height: 12),
+        _CashInCard(summary: summary),
+        const SizedBox(height: 12),
+        AppCard(
+          onTap: () => context.go('/kasbon'),
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Row(children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Kasbon belum dibayar',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  Text('Semua pelanggan, saat ini',
+                      style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                ],
+              ),
             ),
-            StatTile(
-              label: 'Laba kotor',
-              value: AppFormatters.rupiah(profit),
-              icon: Icons.trending_up_rounded,
-              tone: profit >= 0 ? Tone.success : Tone.danger,
-              caption: unknownCost > 0
-                  ? '$unknownCost trx tanpa modal'
-                  : revenue > 0
-                      ? 'Margin ${(profit / revenue * 100).toStringAsFixed(0)}%'
-                      : null,
-            ),
-            StatTile(
-              label: 'Transaksi',
-              value: '${sales.length}',
-              icon: Icons.receipt_long_rounded,
-              tone: Tone.info,
-              caption: '$itemsSold barang terjual',
-            ),
-            StatTile(
-              label: 'Rata-rata',
-              value: AppFormatters.rupiah(revenue / sales.length),
-              icon: Icons.shopping_bag_rounded,
-              tone: Tone.warning,
-              caption: 'per transaksi',
-            ),
-          ],
+            Text(AppFormatters.rupiah(summary.kasbonOutstanding),
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: summary.kasbonOutstanding > 0
+                        ? AppColors.warning
+                        : AppColors.ink)),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+          ]),
         ),
-        const SizedBox(height: 10),
-        _NetProfitCard(grossProfit: profit, period: period),
-        if (unknownCost > 0) ...[
-          const SizedBox(height: 10),
-          const InfoBanner(
-            icon: Icons.info_outline_rounded,
-            tone: Tone.info,
-            message:
-                'Laba dihitung modal 0 untuk barang yang harga modalnya belum diisi. Lengkapi di menu Produk.',
-          ),
+        if (sales.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _SalesChart(sales: sales, period: period),
+          const SizedBox(height: 12),
+          _TopProducts(sales: sales),
         ],
-        const SizedBox(height: 16),
-        _PaymentBreakdown(sales: sales, revenue: revenue),
-        const SizedBox(height: 16),
-        _SalesChart(sales: sales, period: period),
-        const SizedBox(height: 16),
-        _TopProducts(sales: sales),
       ],
     );
   }
 }
 
-class _NetProfitCard extends StatelessWidget {
-  final double grossProfit;
-  final _Period period;
+class _ProfitCard extends StatelessWidget {
+  final ReportSummary summary;
 
-  const _NetProfitCard({required this.grossProfit, required this.period});
+  const _ProfitCard({required this.summary});
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final expenses = context.select<ExpenseBloc, double>((b) => b.state
-        .totalBetween(period.start(now) ?? DateTime(2000),
-            now.add(const Duration(days: 1))));
-    final net = grossProfit - expenses;
-    final positive = net >= 0;
+    final s = summary;
+    final op = s.operatingProfit;
     return AppCard(
-      onTap: () => context.push('/expenses'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [
-            IconBox(Icons.savings_rounded,
-                tone: positive ? Tone.success : Tone.danger, size: 38),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text('Laba bersih',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700, color: AppColors.body)),
-            ),
-            Text(AppFormatters.rupiah(net),
-                style: TextStyle(
-                    fontSize: 20,
+          const Text('Penjualan',
+              style: TextStyle(fontSize: 13, color: AppColors.muted)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(AppFormatters.rupiah(s.sales),
+                style: const TextStyle(
+                    fontSize: 26,
                     fontWeight: FontWeight.w800,
-                    color: positive ? AppColors.success : AppColors.danger)),
-          ]),
+                    color: AppColors.ink,
+                    letterSpacing: -0.3)),
+          ),
+          Text('${s.transactionCount} transaksi · ${s.itemsSold} barang',
+              style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
           const SizedBox(height: 10),
-          const Divider(height: 1),
-          const SizedBox(height: 8),
-          KeyValueRow('Laba kotor', AppFormatters.rupiah(grossProfit)),
-          KeyValueRow('Pengeluaran',
-              expenses > 0 ? '-${AppFormatters.rupiah(expenses)}' : 'Rp 0'),
-          if (expenses == 0)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text('Ketuk untuk mencatat pengeluaran toko',
-                  style: TextStyle(fontSize: 12, color: AppColors.primary)),
+          const Divider(),
+          const SizedBox(height: 6),
+          KeyValueRow(s.isEstimate ? 'Perkiraan laba kotor' : 'Laba kotor',
+              AppFormatters.rupiah(s.grossProfit)),
+          InkWell(
+            onTap: () => context.push('/expenses'),
+            child: KeyValueRow(
+                'Pengeluaran',
+                s.expenses > 0
+                    ? '−${AppFormatters.rupiah(s.expenses)}'
+                    : 'Rp 0'),
+          ),
+          const SizedBox(height: 6),
+          const Divider(),
+          const SizedBox(height: 6),
+          KeyValueRow('Estimasi laba operasional', AppFormatters.rupiah(op),
+              emphasize: true,
+              valueColor: op < 0 ? AppColors.danger : AppColors.ink),
+          if (s.isEstimate)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                  '${s.salesWithUnknownCost} transaksi berisi barang tanpa harga modal (dihitung Rp 0). Lengkapi di menu Produk.',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+            ),
+          if (s.expenses == 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: InkWell(
+                onTap: () => context.push('/expenses'),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('Catat pengeluaran toko (listrik, gaji, sewa)',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary)),
+                ),
+              ),
             ),
         ],
       ),
@@ -330,73 +339,34 @@ class _NetProfitCard extends StatelessWidget {
   }
 }
 
-class _PaymentBreakdown extends StatelessWidget {
-  final List<Transaction> sales;
-  final double revenue;
+class _CashInCard extends StatelessWidget {
+  final ReportSummary summary;
 
-  const _PaymentBreakdown({required this.sales, required this.revenue});
-
-  static const _tones = {
-    PaymentMethod.cash: Tone.success,
-    PaymentMethod.qris: Tone.primary,
-    PaymentMethod.transfer: Tone.info,
-    PaymentMethod.kasbon: Tone.warning,
-  };
+  const _CashInCard({required this.summary});
 
   @override
   Widget build(BuildContext context) {
-    final byMethod = <PaymentMethod, double>{};
-    for (final t in sales) {
-      byMethod[t.paymentMethod] =
-          (byMethod[t.paymentMethod] ?? 0) + t.totalAmount;
-    }
-    final entries = byMethod.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-
+    final s = summary;
+    String money(PaymentMethod m) =>
+        AppFormatters.rupiah(s.paidSalesByMethod[m] ?? 0);
     return AppCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Metode pembayaran',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: SizedBox(
-              height: 10,
-              child: Row(children: [
-                for (final e in entries)
-                  Expanded(
-                    flex: (e.value / revenue * 1000).round().clamp(1, 1000),
-                    child: ColoredBox(color: _tones[e.key]!.color),
-                  ),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final e in entries)
+          KeyValueRow('Kas masuk', AppFormatters.rupiah(s.cashIn),
+              emphasize: true),
+          const SizedBox(height: 4),
+          KeyValueRow('Penjualan tunai', money(PaymentMethod.cash)),
+          KeyValueRow('Penjualan QRIS', money(PaymentMethod.qris)),
+          KeyValueRow('Penjualan transfer', money(PaymentMethod.transfer)),
+          KeyValueRow(
+              'Pelunasan kasbon', AppFormatters.rupiah(s.kasbonRepayments)),
+          if (s.kasbonSales > 0)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                      color: _tones[e.key]!.color, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(e.key.label,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w600, color: AppColors.ink)),
-                ),
-                Text('${(e.value / revenue * 100).toStringAsFixed(0)}%',
-                    style: const TextStyle(color: AppColors.muted)),
-                const SizedBox(width: 12),
-                Text(AppFormatters.rupiah(e.value),
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, color: AppColors.ink)),
-              ]),
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                  'Penjualan kasbon ${AppFormatters.rupiah(s.kasbonSales)} belum dihitung sebagai kas.',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
             ),
         ],
       ),
@@ -583,7 +553,6 @@ class _TopProducts extends StatelessWidget {
     final top = qty.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     if (top.isEmpty) return const SizedBox.shrink();
-    final maxQty = top.first.value;
 
     return AppCard(
       child: Column(
@@ -591,67 +560,37 @@ class _TopProducts extends StatelessWidget {
         children: [
           const Text('Produk terlaris',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 2),
-          const Text('Berdasarkan jumlah terjual',
-              style: TextStyle(fontSize: 12, color: AppColors.muted)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           for (final (rank, e) in top.take(5).indexed)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
-                  Container(
-                    width: 26,
-                    height: 26,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: rank == 0
-                          ? const Color(0xFFFDE68A)
-                          : AppColors.background,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text('${rank + 1}',
+                  SizedBox(
+                    width: 22,
+                    child: Text('${rank + 1}.',
                         style: const TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w800)),
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.muted)),
                   ),
-                  const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Expanded(
-                            child: Text(e.key,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.ink)),
-                          ),
-                          Text('${e.value} pcs',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.ink)),
-                        ]),
-                        const SizedBox(height: 6),
-                        Row(children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: LinearProgressIndicator(
-                                value: e.value / maxQty,
-                                minHeight: 6,
-                                backgroundColor: AppColors.background,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(AppFormatters.rupiahCompact(revenue[e.key]!),
-                              style: const TextStyle(
-                                  fontSize: 12, color: AppColors.muted)),
-                        ]),
-                      ],
-                    ),
+                    child: Text(e.key,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, color: AppColors.ink)),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('${e.value} pcs',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 84,
+                    child: Text(AppFormatters.rupiah(revenue[e.key]!),
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                            fontSize: 12.5, color: AppColors.muted)),
                   ),
                 ],
               ),

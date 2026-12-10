@@ -27,18 +27,20 @@ class _DebtListPageState extends State<DebtListPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Kasbon')),
       // Empty state has its own call-to-action; show the FAB only once there is data.
-      floatingActionButton: context.select<DebtBloc, bool>(
-              (b) => b.state.debts.isNotEmpty)
-          ? FloatingActionButton.extended(
-              onPressed: () => showAddDebtSheet(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Catat Kasbon'),
-            )
-          : null,
+      floatingActionButton:
+          context.select<DebtBloc, bool>((b) => b.state.debts.isNotEmpty)
+              ? FloatingActionButton.extended(
+                  heroTag: null,
+                  onPressed: () => showAddDebtSheet(context),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Catat Kasbon'),
+                )
+              : null,
       body: BlocConsumer<DebtBloc, DebtState>(
         listenWhen: (p, c) => c.message != null && p.message != c.message,
         listener: (context, state) => showAppSnack(context, state.message!,
-            tone: state.status == DebtStatus.error ? Tone.danger : Tone.success),
+            tone:
+                state.status == DebtStatus.error ? Tone.danger : Tone.success),
         builder: (context, state) {
           final customers = state.customers;
           if (customers.isEmpty) {
@@ -66,35 +68,25 @@ class _DebtListPageState extends State<DebtListPage> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
             children: [
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Total belum dibayar',
-                        style: TextStyle(
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
+                    const Text('Total kasbon belum dibayar',
+                        style: TextStyle(fontSize: 13, color: AppColors.muted)),
                     FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
                       child: Text(AppFormatters.rupiah(state.totalRemaining),
                           style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 28,
+                              color: AppColors.ink,
+                              fontSize: 26,
                               fontWeight: FontWeight.w800)),
                     ),
-                    const SizedBox(height: 4),
-                    Text('${open.length} pelanggan masih punya kasbon',
+                    Text('${open.length} pelanggan belum lunas',
                         style: const TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w600)),
+                            fontSize: 12.5, color: AppColors.muted)),
                   ],
                 ),
               ),
@@ -117,8 +109,10 @@ class _DebtListPageState extends State<DebtListPage> {
                   children: [
                     for (final (f, label) in [
                       (_Filter.open, 'Belum lunas (${open.length})'),
-                      (_Filter.paid,
-                          'Lunas (${customers.length - open.length})'),
+                      (
+                        _Filter.paid,
+                        'Lunas (${customers.length - open.length})'
+                      ),
                       (_Filter.all, 'Semua'),
                     ])
                       Padding(
@@ -147,7 +141,7 @@ class _DebtListPageState extends State<DebtListPage> {
                   padding: EdgeInsets.zero,
                   child: Column(children: [
                     for (final (i, c) in shown.indexed) ...[
-                      if (i > 0) const Divider(indent: 70),
+                      if (i > 0) const Divider(indent: 16),
                       _CustomerRow(customer: c),
                     ],
                   ]),
@@ -168,49 +162,48 @@ class _CustomerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = customer;
+    final last = c.lastPayment;
     return InkWell(
-      onTap: () => context.push(
-          '/kasbon/customer?name=${Uri.encodeComponent(c.name)}'),
+      onTap: () =>
+          context.push('/kasbon/customer?name=${Uri.encodeComponent(c.name)}'),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 21,
-              backgroundColor:
-                  c.isPaid ? AppColors.successSoft : AppColors.warningSoft,
-              child: Text(c.name.isEmpty ? '?' : c.name[0].toUpperCase(),
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: c.isPaid ? AppColors.success : AppColors.warning)),
-            ),
-            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(c.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: AppColors.ink)),
                   const SizedBox(height: 2),
                   Text(
-                      'Terakhir ${AppFormatters.dayLabel(c.lastActivity).toLowerCase()}',
+                      last == null
+                          ? 'Belum ada pembayaran'
+                          : 'Bayar terakhir ${AppFormatters.dayLabel(last.paidAt).toLowerCase()} · ${AppFormatters.rupiah(last.amount).replaceAll(' ', '\u00A0')}',
+                      maxLines: 2,
                       style: const TextStyle(
                           fontSize: 12, color: AppColors.muted)),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             c.isPaid
-                ? const StatusBadge('Lunas',
-                    tone: Tone.success, icon: Icons.check_rounded)
+                ? const Text('Lunas',
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.success))
                 : Text(AppFormatters.rupiah(c.remaining),
                     style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.danger)),
-            const SizedBox(width: 4),
+                        color: AppColors.ink)),
             const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
           ],
         ),

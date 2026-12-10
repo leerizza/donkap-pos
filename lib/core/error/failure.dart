@@ -11,3 +11,8 @@ abstract class Failure extends Equatable {
 class CacheFailure extends Failure {
   const CacheFailure(String message) : super(message);
 }
+
+/// A business rule rejected the operation; [message] is shown to the user.
+class ValidationFailure extends Failure {
+  const ValidationFailure(super.message);
+}

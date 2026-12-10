@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../core/service_locator.dart';
+import '../../features/billing/presentation/bloc/checkout_bloc.dart';
+import '../../features/transaction/presentation/bloc/void_sale_bloc.dart';
 
 import '../../features/billing/presentation/pages/checkout_page.dart';
 import '../../features/billing/presentation/pages/home_page.dart';
@@ -78,13 +83,18 @@ final router = GoRouter(
     GoRoute(
       path: '/checkout',
       parentNavigatorKey: _rootKey,
-      builder: (_, __) => const CheckoutPage(),
+      builder: (_, __) => BlocProvider(
+        create: (_) => sl<CheckoutBloc>(),
+        child: const CheckoutPage(),
+      ),
     ),
     GoRoute(
       path: '/transaction',
       parentNavigatorKey: _rootKey,
-      builder: (_, state) =>
-          TransactionDetailPage(transaction: state.extra as Transaction),
+      builder: (_, state) => BlocProvider(
+        create: (_) => sl<VoidSaleBloc>(),
+        child: TransactionDetailPage(transaction: state.extra as Transaction),
+      ),
     ),
     GoRoute(
       path: '/scanner',

@@ -8,10 +8,30 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release signing (see CLAUDE.md "Release signing"). DONKAP_KEY_PROPERTIES
+// can point at another key.properties, e.g. on a build machine.
 val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
+val keystorePropertiesFile = System.getenv("DONKAP_KEY_PROPERTIES")
+    ?.let { file(it) } ?: rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+val releaseSigningReady = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+    .all { !keystoreProperties.getProperty(it).isNullOrBlank() } &&
+    keystoreProperties.getProperty("storeFile")?.let { rootProject.file(it).exists() || file(it).exists() } == true
+// Only for local experiments: an APK signed with debug keys cannot update a
+// shop's installed app, so it must never be distributed.
+val allowDebugRelease = System.getenv("DONKAP_ALLOW_DEBUG_SIGNED_RELEASE") == "1"
+
+gradle.taskGraph.whenReady {
+    val buildsRelease = allTasks.any { it.name.contains("Release") && it.project.name == "app" }
+    if (buildsRelease && !releaseSigningReady && !allowDebugRelease) {
+        throw GradleException(
+            "Release signing is not configured: ${keystorePropertiesFile.path} is missing or incomplete, " +
+            "or its storeFile does not exist. Refusing to sign a release with debug keys. " +
+            "Set DONKAP_ALLOW_DEBUG_SIGNED_RELEASE=1 only for a local, non-distributed test build."
+        )
+    }
 }
 
 android {
@@ -47,12 +67,10 @@ android {
 
     buildTypes {
         release {
-            // Without android/key.properties (e.g. on another machine) fall back to debug keys;
-            // such an APK cannot update an installed release build.
-            signingConfig = if (keystorePropertiesFile.exists())
+            signingConfig = if (releaseSigningReady)
                 signingConfigs.getByName("release")
             else
-                signingConfigs.getByName("debug")
+                signingConfigs.getByName("debug") // reached only with the explicit override
         }
     }
 }

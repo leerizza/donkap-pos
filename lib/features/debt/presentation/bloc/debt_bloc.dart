@@ -25,7 +25,6 @@ class DebtBloc extends Bloc<DebtEvent, DebtState> {
     on<AddDebt>(_onAdd);
     on<PayCustomerDebt>(_onPay);
     on<DeleteDebt>(_onDelete);
-    on<RemoveDebtsOfTransaction>(_onRemoveForTransaction);
   }
 
   Future<void> _onLoad(LoadDebts event, Emitter<DebtState> emit) async {
@@ -58,18 +57,8 @@ class DebtBloc extends Bloc<DebtEvent, DebtState> {
     await _commit(deleteDebtsUseCase([event.id]), emit, 'Kasbon dihapus');
   }
 
-  Future<void> _onRemoveForTransaction(
-      RemoveDebtsOfTransaction event, Emitter<DebtState> emit) async {
-    final ids = state.debts
-        .where((d) => d.transactionId == event.transactionId)
-        .map((d) => d.id)
-        .toList();
-    if (ids.isEmpty) return;
-    await _commit(deleteDebtsUseCase(ids), emit, null);
-  }
-
-  Future<void> _commit(Future<Either<Failure, void>> op, Emitter<DebtState> emit,
-      String? successMessage) async {
+  Future<void> _commit(Future<Either<Failure, void>> op,
+      Emitter<DebtState> emit, String? successMessage) async {
     final result = await op;
     await result.fold(
       (f) async =>

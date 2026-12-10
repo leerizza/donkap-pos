@@ -47,6 +47,10 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
   final _note = TextEditingController();
   final List<_Line> _lines = [];
 
+  /// Stable for this form: re-submitting after a failure cannot record the
+  /// purchase twice.
+  final String _purchaseId = const Uuid().v4();
+
   @override
   void dispose() {
     _supplier.dispose();
@@ -104,40 +108,33 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
   }
 
   void _save() {
-    final purchase = Purchase(
-      id: const Uuid().v4(),
-      supplier: _supplier.text.trim(),
-      createdAt: DateTime.now(),
-      note: _note.text.trim(),
-      items: [
-        for (final l in _lines)
-          PurchaseItem(
-            productId: l.product.id,
-            productName: l.product.name,
-            quantity: l.quantity,
-            unitCost: l.unitCost,
-          ),
-      ],
-    );
-    context.read<PurchaseBloc>().add(SavePurchase(purchase));
+    context.read<PurchaseBloc>().add(SavePurchase(Purchase(
+          id: _purchaseId,
+          supplier: _supplier.text.trim(),
+          createdAt: DateTime.now(),
+          note: _note.text.trim(),
+          items: [
+            for (final l in _lines)
+              PurchaseItem(
+                productId: l.product.id,
+                productName: l.product.name,
+                quantity: l.quantity,
+                unitCost: l.unitCost,
+              ),
+          ],
+        )));
+  }
 
-    final productBloc = context.read<ProductBloc>();
-    for (final l in _lines) {
-      final current = productBloc.state.products
-              .where((p) => p.id == l.product.id)
-              .firstOrNull ??
-          l.product;
-      productBloc.add(UpdateProduct(
-        current.copyWith(
-          stock: current.stock + l.quantity,
-          costPrice: l.unitCost > 0 ? l.unitCost : current.costPrice,
-        ),
-        silent: true,
-      ));
+  void _onPurchaseState(BuildContext context, PurchaseState state) {
+    if (state.error != null) {
+      showAppSnack(context, state.error!, tone: Tone.danger);
+    } else if (state.savedId == _purchaseId) {
+      context.read<ProductBloc>().add(LoadProducts());
+      final units = _lines.fold(0, (s, l) => s + l.quantity);
+      showAppSnack(context, 'Stok $units barang ditambahkan',
+          tone: Tone.success);
+      context.pop();
     }
-    showAppSnack(context, 'Stok ${purchase.itemCount} barang ditambahkan',
-        tone: Tone.success);
-    context.pop();
   }
 
   @override
@@ -145,108 +142,113 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
     final suppliers = context.read<PurchaseBloc>().state.suppliers;
     final block = _blockReason;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Barang Masuk')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const FieldLabel('Supplier', hint: 'opsional'),
-                Autocomplete<String>(
-                  optionsBuilder: (v) {
-                    final q = v.text.trim().toLowerCase();
-                    return q.isEmpty
-                        ? suppliers
-                        : suppliers.where((s) => s.toLowerCase().contains(q));
-                  },
-                  onSelected: (s) => _supplier.text = s,
-                  fieldViewBuilder: (context, ctrl, focus, _) => TextField(
-                    controller: ctrl,
-                    focusNode: focus,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      hintText: 'cth. Toko Grosir Jaya',
-                      prefixIcon: Icon(Icons.local_shipping_rounded),
-                    ),
-                    onChanged: (v) => _supplier.text = v,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          SectionTitle('Barang (${_lines.length})',
-              subtitle: 'Harga modal produk ikut diperbarui'),
-          if (_lines.isEmpty)
-            const AppCard(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                    'Belum ada barang. Tambah lewat tombol di bawah atau scan barcode.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.muted)),
-              ),
-            )
-          else
-            for (final l in _lines) ...[
-              _lineCard(l),
-              const SizedBox(height: 10),
-            ],
-          const SizedBox(height: 4),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _pickProduct,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Tambah barang'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            OutlinedButton(
-              onPressed: _scan,
-              style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(56, 52), padding: EdgeInsets.zero),
-              child: const Icon(Icons.qr_code_scanner_rounded,
-                  color: AppColors.primary),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _note,
-            decoration: const InputDecoration(
-              labelText: 'Catatan (opsional)',
-              hintText: 'cth. nota no. 123',
-              prefixIcon: Icon(Icons.notes_rounded),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: BottomActionBar(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    final saving = context.watch<PurchaseBloc>().state.submitting;
+    return BlocListener<PurchaseBloc, PurchaseState>(
+      listener: _onPurchaseState,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Barang Masuk')),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const FieldLabel('Supplier', hint: 'opsional'),
+                  Autocomplete<String>(
+                    optionsBuilder: (v) {
+                      final q = v.text.trim().toLowerCase();
+                      return q.isEmpty
+                          ? suppliers
+                          : suppliers.where((s) => s.toLowerCase().contains(q));
+                    },
+                    onSelected: (s) => _supplier.text = s,
+                    fieldViewBuilder: (context, ctrl, focus, _) => TextField(
+                      controller: ctrl,
+                      focusNode: focus,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        hintText: 'cth. Toko Grosir Jaya',
+                        prefixIcon: Icon(Icons.local_shipping_rounded),
+                      ),
+                      onChanged: (v) => _supplier.text = v,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            SectionTitle('Barang (${_lines.length})',
+                subtitle: 'Harga modal produk ikut diperbarui'),
+            if (_lines.isEmpty)
+              const AppCard(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                      'Belum ada barang. Tambah lewat tombol di bawah atau scan barcode.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.muted)),
+                ),
+              )
+            else
+              for (final l in _lines) ...[
+                _lineCard(l),
+                const SizedBox(height: 10),
+              ],
+            const SizedBox(height: 4),
             Row(children: [
-              const Text('Total belanja',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w600, color: AppColors.muted)),
-              const Spacer(),
-              Text(AppFormatters.rupiah(_total),
-                  style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w800)),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _pickProduct,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Tambah barang'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton(
+                onPressed: _scan,
+                style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(56, 52), padding: EdgeInsets.zero),
+                child: const Icon(Icons.qr_code_scanner_rounded,
+                    color: AppColors.primary),
+              ),
             ]),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: block == null ? _save : null,
-                icon: const Icon(Icons.check_rounded),
-                label: Text(block ?? 'Simpan & Tambah Stok'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _note,
+              decoration: const InputDecoration(
+                labelText: 'Catatan (opsional)',
+                hintText: 'cth. nota no. 123',
+                prefixIcon: Icon(Icons.notes_rounded),
               ),
             ),
           ],
+        ),
+        bottomNavigationBar: BottomActionBar(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [
+                const Text('Total belanja',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600, color: AppColors.muted)),
+                const Spacer(),
+                Text(AppFormatters.rupiah(_total),
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800)),
+              ]),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: block == null && !saving ? _save : null,
+                  icon: const Icon(Icons.check_rounded),
+                  label: Text(
+                      saving ? 'Menyimpan…' : block ?? 'Simpan & Tambah Stok'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -267,7 +269,10 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
                   Text(p.name,
                       style: const TextStyle(
                           fontSize: 15, fontWeight: FontWeight.w700)),
-                  Text('Stok ${p.stock} → ${p.stock + l.quantity}',
+                  Text(
+                      p.trackStock
+                          ? 'Stok ${p.stock} → ${p.stock + l.quantity}'
+                          : 'Stok mulai dihitung: ${l.quantity}',
                       style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,

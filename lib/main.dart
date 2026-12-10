@@ -6,6 +6,9 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'config/routes/app_routes.dart';
 import 'core/data/hive_database.dart';
+import 'core/data/operation_journal.dart';
+import 'core/utils/backup_service.dart';
+import 'features/product/data/stock_tracking_migration.dart';
 import 'core/service_locator.dart' as di;
 import 'core/theme/app_theme.dart';
 import 'features/billing/presentation/bloc/billing_bloc.dart';
@@ -25,6 +28,11 @@ void main() async {
   await initializeDateFormatting('id_ID');
   await HiveDatabase.init();
   await di.init();
+  // Order matters: finish an interrupted restore, then interrupted
+  // sales/voids/purchases, then migrate legacy products.
+  await BackupService.recoverInterruptedRestore();
+  await di.sl<OperationJournal>().recover();
+  await StockTrackingMigration.run();
   runApp(const MyApp());
 }
 

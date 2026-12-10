@@ -68,13 +68,14 @@ class DebtModelAdapter extends TypeAdapter<DebtModel> {
       createdAtMs: fields[5] as int,
       transactionId: fields[6] as String,
       paymentModels: (fields[7] as List).cast<DebtPaymentModel>(),
+      cancelledAtMs: fields[8] as int?,
     );
   }
 
   @override
   void write(BinaryWriter writer, DebtModel obj) {
     writer
-      ..writeByte(8)
+      ..writeByte(9)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -90,7 +91,9 @@ class DebtModelAdapter extends TypeAdapter<DebtModel> {
       ..writeByte(6)
       ..write(obj.transactionId)
       ..writeByte(7)
-      ..write(obj.paymentModels);
+      ..write(obj.paymentModels)
+      ..writeByte(8)
+      ..write(obj.cancelledAtMs);
   }
 
   @override

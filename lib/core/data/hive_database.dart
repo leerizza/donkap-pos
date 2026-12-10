@@ -18,22 +18,34 @@ class HiveDatabase {
   static const String purchaseBoxName = 'purchases';
   static const String expenseBoxName = 'expenses';
 
+  static const String journalBoxName = 'operation_journal';
+
   static Future<void> init() async {
     await Hive.initFlutter();
+    registerAdapters();
+    await openBoxes();
+  }
 
-    // Register Adapters
-    Hive.registerAdapter(ProductModelAdapter());
-    Hive.registerAdapter(ShopModelAdapter());
-    Hive.registerAdapter(TransactionItemModelAdapter());
-    Hive.registerAdapter(TransactionModelAdapter());
-    Hive.registerAdapter(StockAdjustmentModelAdapter());
-    Hive.registerAdapter(DebtModelAdapter());
-    Hive.registerAdapter(DebtPaymentModelAdapter());
-    Hive.registerAdapter(PurchaseModelAdapter());
-    Hive.registerAdapter(PurchaseItemModelAdapter());
-    Hive.registerAdapter(ExpenseModelAdapter());
+  static void _register<T>(TypeAdapter<T> adapter) {
+    if (!Hive.isAdapterRegistered(adapter.typeId))
+      Hive.registerAdapter(adapter);
+  }
 
-    // Open Boxes
+  /// Safe to call more than once (tests re-initialise Hive per case).
+  static void registerAdapters() {
+    _register(ProductModelAdapter());
+    _register(ShopModelAdapter());
+    _register(TransactionItemModelAdapter());
+    _register(TransactionModelAdapter());
+    _register(StockAdjustmentModelAdapter());
+    _register(DebtModelAdapter());
+    _register(DebtPaymentModelAdapter());
+    _register(PurchaseModelAdapter());
+    _register(PurchaseItemModelAdapter());
+    _register(ExpenseModelAdapter());
+  }
+
+  static Future<void> openBoxes() async {
     await Hive.openBox<ProductModel>(productBoxName);
     await Hive.openBox<ShopModel>(shopBoxName);
     await Hive.openBox(settingsBoxName);
@@ -42,6 +54,7 @@ class HiveDatabase {
     await Hive.openBox<DebtModel>(debtBoxName);
     await Hive.openBox<PurchaseModel>(purchaseBoxName);
     await Hive.openBox<ExpenseModel>(expenseBoxName);
+    await Hive.openBox(journalBoxName);
   }
 
   static Box<ProductModel> get productBox =>
@@ -57,4 +70,19 @@ class HiveDatabase {
       Hive.box<PurchaseModel>(purchaseBoxName);
   static Box<ExpenseModel> get expenseBox =>
       Hive.box<ExpenseModel>(expenseBoxName);
+  static Box get journalBox => Hive.box(journalBoxName);
+
+  /// The open box called [name] with its stored type (Hive refuses an
+  /// untyped lookup of a typed box). Used by the operation journal.
+  static Box boxByName(String name) => switch (name) {
+        productBoxName => productBox,
+        shopBoxName => shopBox,
+        settingsBoxName => settingsBox,
+        transactionBoxName => transactionBox,
+        stockAdjustmentBoxName => stockAdjustmentBox,
+        debtBoxName => debtBox,
+        purchaseBoxName => purchaseBox,
+        expenseBoxName => expenseBox,
+        _ => throw ArgumentError('Unknown box $name'),
+      };
 }

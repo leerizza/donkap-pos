@@ -105,7 +105,8 @@ class StatusBadge extends StatelessWidget {
   final Tone tone;
   final IconData? icon;
 
-  const StatusBadge(this.label, {super.key, this.tone = Tone.neutral, this.icon});
+  const StatusBadge(this.label,
+      {super.key, this.tone = Tone.neutral, this.icon});
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +114,7 @@ class StatusBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: tone.soft,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -133,24 +134,21 @@ class StatusBadge extends StatelessWidget {
   }
 }
 
-/// Rounded square with a tinted icon, used in lists and menus.
+/// Fixed-size tinted icon, used in lists and menus.
 class IconBox extends StatelessWidget {
   final IconData icon;
   final Tone tone;
   final double size;
 
-  const IconBox(this.icon, {super.key, this.tone = Tone.primary, this.size = 40});
+  const IconBox(this.icon,
+      {super.key, this.tone = Tone.primary, this.size = 40});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        color: tone.soft,
-        borderRadius: BorderRadius.circular(size * 0.3),
-      ),
-      child: Icon(icon, color: tone.color, size: size * 0.5),
+      child: Icon(icon, color: tone.color, size: size * 0.6),
     );
   }
 }
@@ -243,14 +241,8 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: const BoxDecoration(
-                  color: AppColors.primarySoft, shape: BoxShape.circle),
-              child: Icon(icon, size: 34, color: AppColors.primary),
-            ),
-            const SizedBox(height: 16),
+            Icon(icon, size: 40, color: AppColors.muted),
+            const SizedBox(height: 12),
             Text(title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium),
@@ -320,7 +312,7 @@ class InfoBanner extends StatelessWidget {
               if (onClose != null)
                 IconButton(
                   onPressed: onClose,
-                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Tutup',
                   icon: Icon(Icons.close_rounded, size: 18, color: tone.color),
                 ),
             ],
@@ -359,31 +351,41 @@ class QtyStepper extends StatelessWidget {
         children: [
           _btn(value <= 1 ? Icons.delete_outline_rounded : Icons.remove_rounded,
               onMinus,
-              color: value <= 1 ? AppColors.danger : AppColors.ink),
+              color: value <= 1 ? AppColors.danger : AppColors.ink,
+              label: value <= 1 ? 'Hapus dari keranjang' : 'Kurangi'),
           InkWell(
             onTap: onTapValue,
             child: SizedBox(
-              width: 34,
-              child: Text('$value',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w800)),
+              width: 36,
+              height: 44,
+              child: Center(
+                child: Text('$value',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w800)),
+              ),
             ),
           ),
-          _btn(Icons.add_rounded, onPlus, color: AppColors.primaryDark),
+          _btn(Icons.add_rounded, onPlus,
+              color: AppColors.primaryDark, label: 'Tambah'),
         ],
       ),
     );
   }
 
-  Widget _btn(IconData icon, VoidCallback onTap, {required Color color}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: SizedBox(
-        width: 36,
-        height: 36,
-        child: Icon(icon, size: 20, color: color),
+  Widget _btn(IconData icon, VoidCallback onTap,
+      {required Color color, required String label}) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Icon(icon, size: 20, color: color),
+        ),
       ),
     );
   }
@@ -413,11 +415,13 @@ class MenuTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            IconBox(icon, tone: tone),
-            const SizedBox(width: 14),
+            Icon(icon,
+                size: 22,
+                color: tone == Tone.danger ? AppColors.danger : AppColors.body),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -425,7 +429,7 @@ class MenuTile extends StatelessWidget {
                   Text(title,
                       style: const TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: AppColors.ink)),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
@@ -458,7 +462,7 @@ class MenuGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (i > 0) items.add(const Divider(indent: 68));
+      if (i > 0) items.add(const Divider(indent: 54));
       items.add(children[i]);
     }
     return AppCard(padding: EdgeInsets.zero, child: Column(children: items));

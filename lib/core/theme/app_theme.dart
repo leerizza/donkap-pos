@@ -23,10 +23,11 @@ class AppColors {
   static const infoSoft = Color(0xFFEBEFFD);
 }
 
+/// Corner radii. Kept small on purpose: content first, no pill-shaped cards.
 class AppRadius {
-  static const sm = 10.0;
-  static const md = 14.0;
-  static const lg = 20.0;
+  static const sm = 6.0;
+  static const md = 8.0;
+  static const lg = 12.0;
 }
 
 class AppTheme {
@@ -63,7 +64,10 @@ class AppTheme {
           bodySmall: const TextStyle(fontSize: 12, color: AppColors.muted),
           labelLarge:
               const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        );
+        )
+        // The styles above are new TextStyles without a family; without this
+        // body text silently falls back to the system font.
+        .apply(fontFamily: fontFamily);
 
     final inputBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -136,7 +140,9 @@ class AppTheme {
           minimumSize: const Size(0, 52),
           padding: const EdgeInsets.symmetric(horizontal: 20),
           textStyle: const TextStyle(
-              fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w700),
+              fontFamily: fontFamily,
+              fontSize: 15,
+              fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.md)),
         ),
@@ -148,7 +154,9 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           side: const BorderSide(color: AppColors.border, width: 1.4),
           textStyle: const TextStyle(
-              fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w700),
+              fontFamily: fontFamily,
+              fontSize: 15,
+              fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.md)),
         ),
@@ -157,7 +165,9 @@ class AppTheme {
         style: TextButton.styleFrom(
           foregroundColor: AppColors.primary,
           textStyle: const TextStyle(
-              fontFamily: fontFamily, fontSize: 14, fontWeight: FontWeight.w700),
+              fontFamily: fontFamily,
+              fontSize: 14,
+              fontWeight: FontWeight.w700),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -167,7 +177,9 @@ class AppTheme {
           elevation: 0,
           minimumSize: const Size(0, 52),
           textStyle: const TextStyle(
-              fontFamily: fontFamily, fontSize: 15, fontWeight: FontWeight.w700),
+              fontFamily: fontFamily,
+              fontSize: 15,
+              fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.md)),
         ),
@@ -198,7 +210,8 @@ class AppTheme {
         checkmarkColor: AppColors.primaryDark,
         showCheckmark: false,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md)),
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: 64,
@@ -260,8 +273,8 @@ class AppTheme {
               fontFamily: fontFamily,
               fontSize: 13,
               fontWeight: FontWeight.w700)),
-          side: const WidgetStatePropertyAll(
-              BorderSide(color: AppColors.border)),
+          side:
+              const WidgetStatePropertyAll(BorderSide(color: AppColors.border)),
           backgroundColor: WidgetStateProperty.resolveWith((s) =>
               s.contains(WidgetState.selected)
                   ? AppColors.primarySoft

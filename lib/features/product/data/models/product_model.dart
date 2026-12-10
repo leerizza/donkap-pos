@@ -39,6 +39,11 @@ class ProductModel extends Product {
   @HiveField(10, defaultValue: 0)
   final int packSize;
 
+  /// Null for products saved before stock tracking existed; resolved once by
+  /// [StockTrackingMigration] (stock > 0 → tracked), see DATA_MIGRATION.md.
+  @HiveField(11)
+  final bool? trackStockRaw;
+
   const ProductModel({
     required this.id,
     required this.name,
@@ -51,6 +56,7 @@ class ProductModel extends Product {
     this.wholesalePrice = 0,
     this.packName = '',
     this.packSize = 0,
+    this.trackStockRaw,
   }) : super(
           id: id,
           name: name,
@@ -63,6 +69,7 @@ class ProductModel extends Product {
           wholesalePrice: wholesalePrice,
           packName: packName,
           packSize: packSize,
+          trackStock: trackStockRaw ?? stock > 0,
         );
 
   factory ProductModel.fromEntity(Product product) {
@@ -78,6 +85,7 @@ class ProductModel extends Product {
       wholesalePrice: product.wholesalePrice,
       packName: product.packName,
       packSize: product.packSize,
+      trackStockRaw: product.trackStock,
     );
   }
 }

@@ -30,6 +30,10 @@ class Debt extends Equatable {
   final String transactionId;
   final List<DebtPayment> payments;
 
+  /// Set when the source sale was cancelled; the remaining balance is no
+  /// longer owed but the payment history is kept.
+  final DateTime? cancelledAt;
+
   const Debt({
     required this.id,
     required this.customerName,
@@ -39,13 +43,18 @@ class Debt extends Equatable {
     required this.createdAt,
     this.transactionId = '',
     this.payments = const [],
+    this.cancelledAt,
   });
 
+  bool get isCancelled => cancelledAt != null;
+
   double get paid => payments.fold(0.0, (s, p) => s + p.amount);
-  double get remaining => (amount - paid).clamp(0, double.infinity);
+  double get remaining =>
+      isCancelled ? 0 : (amount - paid).clamp(0, double.infinity);
   bool get isPaid => remaining <= 0;
 
-  Debt copyWith({String? phone, List<DebtPayment>? payments}) {
+  Debt copyWith(
+      {String? phone, List<DebtPayment>? payments, DateTime? cancelledAt}) {
     return Debt(
       id: id,
       customerName: customerName,
@@ -55,12 +64,22 @@ class Debt extends Equatable {
       createdAt: createdAt,
       transactionId: transactionId,
       payments: payments ?? this.payments,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
     );
   }
 
   @override
-  List<Object?> get props =>
-      [id, customerName, phone, amount, note, createdAt, transactionId, payments];
+  List<Object?> get props => [
+        id,
+        customerName,
+        phone,
+        amount,
+        note,
+        createdAt,
+        transactionId,
+        payments,
+        cancelledAt
+      ];
 }
 
 /// All kasbon entries of one customer, grouped by name.
@@ -70,11 +89,18 @@ class CustomerDebt {
 
   CustomerDebt(this.name, this.debts);
 
-  String get phone =>
-      debts.map((d) => d.phone).firstWhere((p) => p.isNotEmpty, orElse: () => '');
+  String get phone => debts
+      .map((d) => d.phone)
+      .firstWhere((p) => p.isNotEmpty, orElse: () => '');
   double get total => debts.fold(0.0, (s, d) => s + d.amount);
   double get remaining => debts.fold(0.0, (s, d) => s + d.remaining);
   bool get isPaid => remaining <= 0;
+  DebtPayment? get lastPayment {
+    final all = debts.expand((d) => d.payments).toList();
+    if (all.isEmpty) return null;
+    return all.reduce((a, b) => a.paidAt.isAfter(b.paidAt) ? a : b);
+  }
+
   DateTime get lastActivity => debts
       .expand((d) => [d.createdAt, ...d.payments.map((p) => p.paidAt)])
       .reduce((a, b) => a.isAfter(b) ? a : b);

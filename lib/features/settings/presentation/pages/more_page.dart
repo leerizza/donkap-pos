@@ -7,6 +7,7 @@ import '../../../purchase/presentation/bloc/purchase_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_formatters.dart';
+import '../../../../core/service_locator.dart';
 import '../../../../core/utils/backup_service.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../debt/presentation/bloc/debt_bloc.dart';
@@ -24,7 +25,7 @@ class MorePage extends StatefulWidget {
 }
 
 class _MorePageState extends State<MorePage> {
-  final _backup = BackupService();
+  final _backup = sl<BackupService>();
   bool _backingUp = false;
   bool _restoring = false;
 
@@ -41,7 +42,8 @@ class _MorePageState extends State<MorePage> {
     final ok = await showConfirmDialog(context,
         title: 'Pulihkan data?',
         message:
-            'Semua data di HP ini (produk, transaksi, kasbon, info toko) akan diganti dengan isi file backup.',
+            'Semua data di HP ini (produk, transaksi, kasbon, info toko) akan diganti dengan isi file backup. '
+            'File diperiksa dulu; jika rusak, data di HP tidak diubah. Salinan data saat ini disimpan otomatis.',
         confirmLabel: 'Pilih file',
         destructive: true);
     if (!ok) return;
@@ -76,37 +78,14 @@ class _MorePageState extends State<MorePage> {
               final name = shop?.name.isNotEmpty == true
                   ? shop!.name
                   : 'Nama toko belum diisi';
-              final initials = (shop?.name ?? '')
-                  .trim()
-                  .split(RegExp(r'\s+'))
-                  .where((w) => w.isNotEmpty)
-                  .take(2)
-                  .map((w) => w[0].toUpperCase())
-                  .join();
               final address = [shop?.addressLine1, shop?.addressLine2]
                   .where((a) => a != null && a.isNotEmpty)
                   .join(', ');
               return AppCard(
                 onTap: () => context.push('/shop'),
                 child: Row(children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                          colors: [AppColors.primary, AppColors.primaryDark]),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    child: initials.isEmpty
-                        ? const Icon(Icons.storefront_rounded,
-                            color: Colors.white)
-                        : Text(initials,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800)),
-                  ),
+                  const Icon(Icons.storefront_rounded,
+                      size: 28, color: AppColors.body),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -175,7 +154,7 @@ class _MorePageState extends State<MorePage> {
               icon: Icons.account_balance_wallet_rounded,
               tone: Tone.danger,
               title: 'Pengeluaran',
-              subtitle: 'Listrik, gaji, sewa — untuk laba bersih',
+              subtitle: 'Listrik, gaji, sewa',
               onTap: () => context.push('/expenses'),
             ),
             MenuTile(
@@ -207,7 +186,7 @@ class _MorePageState extends State<MorePage> {
               icon: Icons.cloud_upload_rounded,
               tone: Tone.success,
               title: 'Backup data',
-              subtitle: 'Simpan semua data ke 1 file',
+              subtitle: 'File tidak dienkripsi. Simpan di tempat aman.',
               trailing: _backingUp ? const _Spinner() : null,
               onTap: _backingUp ? null : _export,
             ),

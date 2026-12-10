@@ -30,10 +30,3 @@ class DeleteDebt extends DebtEvent {
   @override
   List<Object> get props => [id];
 }
-
-class RemoveDebtsOfTransaction extends DebtEvent {
-  final String transactionId;
-  const RemoveDebtsOfTransaction(this.transactionId);
-  @override
-  List<Object> get props => [transactionId];
-}

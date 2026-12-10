@@ -34,6 +34,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
   late final _stock = TextEditingController(
       text: widget.product != null ? '${widget.product!.stock}' : '');
   late String _category = widget.product?.category ?? '';
+  late bool _trackStock = widget.product?.trackStock ?? true;
   late final _wsQty = TextEditingController(
       text: (widget.product?.wholesaleMinQty ?? 0) > 1
           ? '${widget.product!.wholesaleMinQty}'
@@ -84,6 +85,16 @@ class _ProductFormPageState extends State<ProductFormPage> {
     if (code != null && code.isNotEmpty) setState(() => _barcode.text = code);
   }
 
+  /// Sales may have changed stock while this form was open: keep the
+  /// current stock unless the user edited the field.
+  int _stockToSave(List<Product> products) {
+    final typed = int.tryParse(_stock.text) ?? 0;
+    final original = widget.product;
+    if (original == null || typed != original.stock) return typed;
+    return products.where((p) => p.id == original.id).firstOrNull?.stock ??
+        typed;
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final barcode = _barcode.text.trim();
@@ -102,7 +113,8 @@ class _ProductFormPageState extends State<ProductFormPage> {
       barcode: barcode,
       price: AppFormatters.parseMoney(_price.text),
       costPrice: AppFormatters.parseMoney(_cost.text),
-      stock: int.tryParse(_stock.text) ?? 0,
+      stock: _stockToSave(products),
+      trackStock: _trackStock,
       category: _category,
       wholesaleMinQty: int.tryParse(_wsQty.text) ?? 0,
       wholesalePrice: AppFormatters.parseMoney(_wsPrice.text),
@@ -341,15 +353,28 @@ class _ProductFormPageState extends State<ProductFormPage> {
               'Stok',
               Icons.warehouse_rounded,
               [
-                FieldLabel(_isEdit ? 'Jumlah stok' : 'Stok awal'),
-                TextFormField(
-                  controller: _stock,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration:
-                      const InputDecoration(hintText: '0', suffixText: 'pcs'),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _trackStock,
+                  onChanged: (v) => setState(() => _trackStock = v),
+                  title: const Text('Hitung stok',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(_trackStock
+                      ? 'Tidak bisa dijual melebihi stok'
+                      : 'Bisa dijual tanpa batas stok'),
                 ),
-                if (_isEdit) ...[
+                if (_trackStock) ...[
+                  const SizedBox(height: 8),
+                  FieldLabel(_isEdit ? 'Jumlah stok' : 'Stok awal'),
+                  TextFormField(
+                    controller: _stock,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration:
+                        const InputDecoration(hintText: '0', suffixText: 'pcs'),
+                  ),
+                ],
+                if (_isEdit && _trackStock) ...[
                   const SizedBox(height: 8),
                   const Text(
                       'Untuk koreksi stok dengan alasan (rusak/hilang), pakai Stock Opname.',

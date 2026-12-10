@@ -20,13 +20,17 @@ class BillingState extends Equatable {
   double get subtotal => cartItems.fold(0, (sum, item) => sum + item.total);
 
   double get discountAmount {
+    // Whole rupiah: percent discounts round half-up to the nearest rupiah.
     if (discountType == DiscountType.percent) {
-      return (subtotal * discountInput / 100).clamp(0, subtotal);
+      return (subtotal * discountInput / 100)
+          .roundToDouble()
+          .clamp(0, subtotal);
     }
-    return discountInput.clamp(0, subtotal);
+    return discountInput.roundToDouble().clamp(0, subtotal);
   }
 
-  double get totalAmount => (subtotal - discountAmount).clamp(0, double.infinity);
+  double get totalAmount =>
+      (subtotal - discountAmount).clamp(0, double.infinity);
 
   BillingState copyWith({
     List<CartItem>? cartItems,

@@ -28,13 +28,14 @@ class TransactionModelAdapter extends TypeAdapter<TransactionModel> {
       voidedAtMs: fields[8] as int?,
       voidReasonRaw: fields[9] as String?,
       customerNameRaw: fields[10] as String?,
+      refundAmountRaw: fields[11] as double?,
     );
   }
 
   @override
   void write(BinaryWriter writer, TransactionModel obj) {
     writer
-      ..writeByte(11)
+      ..writeByte(12)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -56,7 +57,9 @@ class TransactionModelAdapter extends TypeAdapter<TransactionModel> {
       ..writeByte(9)
       ..write(obj.voidReasonRaw)
       ..writeByte(10)
-      ..write(obj.customerNameRaw);
+      ..write(obj.customerNameRaw)
+      ..writeByte(11)
+      ..write(obj.refundAmountRaw);
   }
 
   @override

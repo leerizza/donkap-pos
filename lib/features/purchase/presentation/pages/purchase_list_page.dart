@@ -25,6 +25,7 @@ class PurchaseListPage extends StatelessWidget {
           floatingActionButton: state.purchases.isEmpty
               ? null
               : FloatingActionButton.extended(
+                  heroTag: null,
                   onPressed: () => context.push('/purchases/new'),
                   icon: const Icon(Icons.add_rounded),
                   label: const Text('Catat'),

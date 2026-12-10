@@ -16,11 +16,18 @@ class _FakeRepo implements ProductRepository {
 }
 
 const _sabun = Product(
-    id: 's', name: 'Sabun', barcode: '2', price: 5000, stock: 12,
-    wholesaleMinQty: 6, wholesalePrice: 4500, packName: 'Pak', packSize: 6);
+    id: 's',
+    name: 'Sabun',
+    barcode: '2',
+    price: 5000,
+    stock: 12,
+    wholesaleMinQty: 6,
+    wholesalePrice: 4500,
+    packName: 'Pak',
+    packSize: 6);
 
-BillingBloc _bloc() =>
-    BillingBloc(getProductByBarcodeUseCase: GetProductByBarcodeUseCase(_FakeRepo()));
+BillingBloc _bloc() => BillingBloc(
+    getProductByBarcodeUseCase: GetProductByBarcodeUseCase(_FakeRepo()));
 
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
@@ -54,6 +61,41 @@ void main() {
     bloc.add(const ApplyDiscountEvent(50000, DiscountType.nominal));
     await _settle();
     expect(bloc.state.totalAmount, 0);
+    await bloc.close();
+  });
+
+  test('produk dihitung dengan stok 0: pesan "sudah habis"', () async {
+    final bloc = _bloc();
+    final errors = <String>[];
+    final sub = bloc.stream.listen((s) {
+      if (s.error != null) errors.add(s.error!);
+    });
+    bloc.add(AddProductToCartEvent(_sabun.copyWith(stock: 0)));
+    await _settle();
+    expect(errors, ['Sabun sudah habis.']);
+    expect(bloc.state.cartItems, isEmpty);
+    await sub.cancel();
+    await bloc.close();
+  });
+
+  test('produk tanpa hitung stok boleh melebihi angka stok', () async {
+    final bloc = _bloc()
+      ..add(AddProductToCartEvent(_sabun.copyWith(stock: 0, trackStock: false),
+          quantity: 30));
+    await _settle();
+    expect(bloc.state.itemCount, 30);
+    await bloc.close();
+  });
+
+  test('diskon persen dibulatkan ke rupiah penuh', () async {
+    const p =
+        Product(id: 'k', name: 'Kopi', barcode: '', price: 3333, stock: 9);
+    final bloc = _bloc()..add(const AddProductToCartEvent(p));
+    await _settle();
+    bloc.add(const ApplyDiscountEvent(10, DiscountType.percent));
+    await _settle();
+    expect(bloc.state.discountAmount, 333);
+    expect(bloc.state.totalAmount, 3000);
     await bloc.close();
   });
 }

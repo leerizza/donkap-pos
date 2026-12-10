@@ -40,6 +40,8 @@ class TransactionModel extends Transaction {
 
   @HiveField(10)
   final String? customerNameRaw;
+  @HiveField(11)
+  final double? refundAmountRaw;
 
   TransactionModel({
     required this.id,
@@ -53,6 +55,7 @@ class TransactionModel extends Transaction {
     this.voidedAtMs,
     this.voidReasonRaw,
     this.customerNameRaw,
+    this.refundAmountRaw,
   }) : super(
           id: id,
           invoiceNumber: invoiceNumberRaw ?? '',
@@ -67,6 +70,7 @@ class TransactionModel extends Transaction {
               : DateTime.fromMillisecondsSinceEpoch(voidedAtMs),
           voidReason: voidReasonRaw ?? '',
           customerName: customerNameRaw ?? '',
+          refundAmount: refundAmountRaw ?? 0,
         );
 
   factory TransactionModel.fromEntity(Transaction tx) {
@@ -82,6 +86,7 @@ class TransactionModel extends Transaction {
       voidedAtMs: tx.voidedAt?.millisecondsSinceEpoch,
       voidReasonRaw: tx.voidReason,
       customerNameRaw: tx.customerName,
+      refundAmountRaw: tx.refundAmount,
     );
   }
 }

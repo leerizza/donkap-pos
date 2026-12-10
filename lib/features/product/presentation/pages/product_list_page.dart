@@ -4,9 +4,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/app_constants.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../core/data/hive_database.dart';
+import '../../data/stock_tracking_migration.dart';
 import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
 
@@ -21,6 +22,11 @@ class _ProductListPageState extends State<ProductListPage> {
   final _searchCtrl = TextEditingController();
   String _query = '';
   bool _lowOnly = false;
+  bool _untrackedOnly = false;
+  bool _migrationNotice = (HiveDatabase.settingsBox
+              .get(StockTrackingMigration.untrackedCountKey) as int? ??
+          0) >
+      0;
   String? _category;
   String? _appliedFilterParam;
 
@@ -50,7 +56,8 @@ class _ProductListPageState extends State<ProductListPage> {
     } else {
       final add = await showConfirmDialog(context,
           title: 'Barcode belum terdaftar',
-          message: 'Barcode $barcode belum ada di daftar produk. Tambah sekarang?',
+          message:
+              'Barcode $barcode belum ada di daftar produk. Tambah sekarang?',
           confirmLabel: 'Tambah');
       if (add && mounted) context.push('/products/add', extra: barcode);
     }
@@ -187,14 +194,15 @@ class _ProductListPageState extends State<ProductListPage> {
           const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: context.select<ProductBloc, bool>(
-              (b) => b.state.products.isNotEmpty)
-          ? FloatingActionButton.extended(
-              onPressed: () => context.push('/products/add'),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Produk'),
-            )
-          : null,
+      floatingActionButton:
+          context.select<ProductBloc, bool>((b) => b.state.products.isNotEmpty)
+              ? FloatingActionButton.extended(
+                  heroTag: null,
+                  onPressed: () => context.push('/products/add'),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Produk'),
+                )
+              : null,
       body: BlocConsumer<ProductBloc, ProductState>(
         listenWhen: (p, c) => c.message != null && c.message != p.message,
         listener: (context, state) {
@@ -224,9 +232,8 @@ class _ProductListPageState extends State<ProductListPage> {
             );
           }
 
-          final lowCount = products
-              .where((p) => p.stock <= AppConstants.lowStockThreshold)
-              .length;
+          final lowCount = products.where((p) => p.isLowStock).length;
+          final untrackedCount = products.where((p) => !p.trackStock).length;
           final categories = products
               .map((p) => p.category)
               .where((c) => c.isNotEmpty)
@@ -235,9 +242,10 @@ class _ProductListPageState extends State<ProductListPage> {
             ..sort();
           final q = _query.toLowerCase();
           final filtered = products.where((p) {
-            if (_lowOnly && p.stock > AppConstants.lowStockThreshold) {
+            if (_lowOnly && !p.isLowStock) {
               return false;
             }
+            if (_untrackedOnly && p.trackStock) return false;
             if (_category != null && p.category != _category) return false;
             return q.isEmpty ||
                 p.name.toLowerCase().contains(q) ||
@@ -250,6 +258,23 @@ class _ProductListPageState extends State<ProductListPage> {
 
           return Column(
             children: [
+              if (_migrationNotice && untrackedCount > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: InfoBanner(
+                    icon: Icons.inventory_2_outlined,
+                    tone: Tone.info,
+                    message:
+                        '$untrackedCount produk lama berstok 0 kini tidak dihitung stoknya. Periksa, lalu nyalakan "Hitung stok" bila perlu.',
+                    actionLabel: 'Lihat',
+                    onTap: () => setState(() => _untrackedOnly = true),
+                    onClose: () {
+                      HiveDatabase.settingsBox
+                          .delete(StockTrackingMigration.untrackedCountKey);
+                      setState(() => _migrationNotice = false);
+                    },
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                 child: TextField(
@@ -293,6 +318,15 @@ class _ProductListPageState extends State<ProductListPage> {
                           onSelected: (v) => setState(() => _lowOnly = v),
                         ),
                       ),
+                    if (untrackedCount > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          label: Text('Stok tidak dihitung ($untrackedCount)'),
+                          selected: _untrackedOnly,
+                          onSelected: (v) => setState(() => _untrackedOnly = v),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
@@ -322,9 +356,11 @@ class _ProductListPageState extends State<ProductListPage> {
                         message: 'Ubah kata kunci atau filter.',
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                        padding: const EdgeInsets.only(top: 4, bottom: 96),
                         itemCount: filtered.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        separatorBuilder: (_, __) => const ColoredBox(
+                            color: AppColors.surface,
+                            child: Divider(indent: 16)),
                         itemBuilder: (_, i) => _ProductCard(
                           product: filtered[i],
                           onTap: () => _openActions(filtered[i]),
@@ -348,80 +384,62 @@ class _ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = product;
-    final (stockLabel, stockTone) = p.stock <= 0
-        ? ('Habis', Tone.danger)
-        : p.stock <= AppConstants.lowStockThreshold
-            ? ('Sisa ${p.stock}', Tone.warning)
-            : ('Stok ${p.stock}', Tone.success);
-    final initials = p.name.trim().isEmpty
-        ? '?'
-        : p.name.trim().split(RegExp(r'\s+')).take(2).map((w) => w[0]).join();
+    final (stockLabel, stockColor) = !p.trackStock
+        ? ('Tidak dihitung', AppColors.muted)
+        : p.stock <= 0
+            ? ('Habis', AppColors.danger)
+            : p.isLowStock
+                ? ('Sisa ${p.stock}', AppColors.warning)
+                : ('Stok ${p.stock}', AppColors.body);
+    final details = [
+      if (p.category.isNotEmpty) p.category,
+      if (p.barcode.isNotEmpty) p.barcode,
+      if (!p.hasCost) 'modal belum diisi',
+    ].join(' · ');
 
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.primarySoft,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Text(initials.toUpperCase(),
-                style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primaryDark)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(p.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Text(AppFormatters.rupiah(p.price),
-                        style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primaryDark)),
-                    if (p.hasCost) ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                            'untung ${AppFormatters.rupiah(p.margin)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: p.margin >= 0
-                                    ? AppColors.success
-                                    : AppColors.danger)),
-                      ),
-                    ],
-                  ],
+    return Material(
+      color: AppColors.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                Expanded(
+                  child: Text(p.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600)),
                 ),
-                const SizedBox(height: 6),
-                Wrap(spacing: 6, runSpacing: 4, children: [
-                  StatusBadge(stockLabel, tone: stockTone),
-                  if (p.category.isNotEmpty) StatusBadge(p.category),
-                  if (!p.hasCost)
-                    const StatusBadge('Modal belum diisi', tone: Tone.info),
-                ]),
-              ],
-            ),
+                const SizedBox(width: 8),
+                Text(AppFormatters.rupiah(p.price),
+                    style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink)),
+              ]),
+              const SizedBox(height: 2),
+              Row(children: [
+                Expanded(
+                  child: Text(details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 12.5, color: AppColors.muted)),
+                ),
+                const SizedBox(width: 8),
+                Text(stockLabel,
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: stockColor)),
+              ]),
+            ],
           ),
-          const Icon(Icons.more_vert_rounded, color: AppColors.muted),
-        ],
+        ),
       ),
     );
   }

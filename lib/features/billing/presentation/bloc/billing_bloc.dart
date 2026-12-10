@@ -4,6 +4,7 @@ import '../../domain/entities/cart_item.dart';
 import 'package:billing_app/features/product/domain/entities/product.dart';
 import 'package:billing_app/features/product/domain/usecases/product_usecases.dart';
 
+import '../../../product/domain/stock_rules.dart';
 part 'billing_event.dart';
 part 'billing_state.dart';
 
@@ -46,13 +47,10 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
     final currentQty =
         existingIndex >= 0 ? cleanState.cartItems[existingIndex].quantity : 0;
 
-    // Block oversell: only enforce if stock is tracked (> 0)
     final newQty = currentQty + event.quantity;
-    if (event.product.stock > 0 && newQty > event.product.stock) {
-      emit(cleanState.copyWith(
-          error:
-              'Stok tidak cukup. Sisa stok: ${event.product.stock - currentQty}',
-          clearError: false));
+    final problem = StockRules.sellProblem(event.product, newQty);
+    if (problem != null) {
+      emit(cleanState.copyWith(error: problem, clearError: false));
       emit(state.copyWith(clearError: true));
       return;
     }
@@ -87,11 +85,10 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
         .indexWhere((item) => item.product.id == event.productId);
 
     if (index >= 0) {
-      final product = state.cartItems[index].product;
-      if (product.stock > 0 && event.quantity > product.stock) {
-        emit(state.copyWith(
-            error: 'Stok tidak cukup. Sisa stok: ${product.stock}',
-            clearError: false));
+      final problem = StockRules.sellProblem(
+          state.cartItems[index].product, event.quantity);
+      if (problem != null) {
+        emit(state.copyWith(error: problem, clearError: false));
         emit(state.copyWith(clearError: true));
         return;
       }
