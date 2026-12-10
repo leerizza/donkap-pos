@@ -24,6 +24,15 @@ import '../../features/debt/domain/repositories/debt_repository.dart';
 import '../../features/debt/domain/usecases/debt_usecases.dart';
 import '../../features/debt/presentation/bloc/debt_bloc.dart';
 
+import '../../features/expense/data/repositories/expense_repository_impl.dart';
+import '../../features/expense/domain/repositories/expense_repository.dart';
+import '../../features/expense/domain/usecases/expense_usecases.dart';
+import '../../features/expense/presentation/bloc/expense_bloc.dart';
+import '../../features/purchase/data/repositories/purchase_repository_impl.dart';
+import '../../features/purchase/domain/repositories/purchase_repository.dart';
+import '../../features/purchase/domain/usecases/purchase_usecases.dart';
+import '../../features/purchase/presentation/bloc/purchase_bloc.dart';
+
 final sl = GetIt.instance;
 
 Future<void> init() async {
@@ -124,4 +133,21 @@ Future<void> init() async {
   sl.registerLazySingleton(() => DeleteDebtsUseCase(sl()));
 
   sl.registerLazySingleton<DebtRepository>(() => DebtRepositoryImpl());
+
+  // Features - Barang masuk
+  sl.registerFactory(
+      () => PurchaseBloc(getPurchasesUseCase: sl(), savePurchaseUseCase: sl()));
+  sl.registerLazySingleton(() => GetPurchasesUseCase(sl()));
+  sl.registerLazySingleton(() => SavePurchaseUseCase(sl()));
+  sl.registerLazySingleton<PurchaseRepository>(() => PurchaseRepositoryImpl());
+
+  // Features - Pengeluaran
+  sl.registerFactory(() => ExpenseBloc(
+      getExpensesUseCase: sl(),
+      saveExpenseUseCase: sl(),
+      deleteExpenseUseCase: sl()));
+  sl.registerLazySingleton(() => GetExpensesUseCase(sl()));
+  sl.registerLazySingleton(() => SaveExpenseUseCase(sl()));
+  sl.registerLazySingleton(() => DeleteExpenseUseCase(sl()));
+  sl.registerLazySingleton<ExpenseRepository>(() => ExpenseRepositoryImpl());
 }

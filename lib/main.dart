@@ -10,6 +10,8 @@ import 'core/service_locator.dart' as di;
 import 'core/theme/app_theme.dart';
 import 'features/billing/presentation/bloc/billing_bloc.dart';
 import 'features/debt/presentation/bloc/debt_bloc.dart';
+import 'features/expense/presentation/bloc/expense_bloc.dart';
+import 'features/purchase/presentation/bloc/purchase_bloc.dart';
 import 'features/product/presentation/bloc/product_bloc.dart';
 import 'features/settings/presentation/bloc/printer_bloc.dart';
 import 'features/settings/presentation/bloc/printer_event.dart';
@@ -46,7 +48,12 @@ class MyApp extends StatelessWidget {
                 di.sl<TransactionBloc>()..add(const LoadTransactionsEvent())),
         BlocProvider<StockAdjustmentBloc>(
             create: (_) => di.sl<StockAdjustmentBloc>()),
-        BlocProvider<DebtBloc>(create: (_) => di.sl<DebtBloc>()..add(LoadDebts())),
+        BlocProvider<DebtBloc>(
+            create: (_) => di.sl<DebtBloc>()..add(LoadDebts())),
+        BlocProvider<PurchaseBloc>(
+            create: (_) => di.sl<PurchaseBloc>()..add(LoadPurchases())),
+        BlocProvider<ExpenseBloc>(
+            create: (_) => di.sl<ExpenseBloc>()..add(LoadExpenses())),
       ],
       child: MaterialApp.router(
         title: 'Donkap POS',

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../expense/presentation/bloc/expense_bloc.dart';
+import '../../../purchase/presentation/bloc/purchase_bloc.dart';
+
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/utils/backup_service.dart';
@@ -51,6 +54,8 @@ class _MorePageState extends State<MorePage> {
       context.read<TransactionBloc>().add(const LoadTransactionsEvent());
       context.read<ShopBloc>().add(LoadShopEvent());
       context.read<DebtBloc>().add(LoadDebts());
+      context.read<PurchaseBloc>().add(LoadPurchases());
+      context.read<ExpenseBloc>().add(LoadExpenses());
       showAppSnack(context, 'Data berhasil dipulihkan', tone: Tone.success);
     } else if (result != 'batal') {
       showAppSnack(context, result, tone: Tone.danger);
@@ -157,8 +162,22 @@ class _MorePageState extends State<MorePage> {
             ),
           ]),
           const SizedBox(height: 24),
-          const SectionTitle('Stok'),
+          const SectionTitle('Stok & keuangan'),
           MenuGroup(children: [
+            MenuTile(
+              icon: Icons.local_shipping_rounded,
+              tone: Tone.info,
+              title: 'Barang masuk',
+              subtitle: 'Catat belanja dari supplier, stok bertambah',
+              onTap: () => context.push('/purchases'),
+            ),
+            MenuTile(
+              icon: Icons.account_balance_wallet_rounded,
+              tone: Tone.danger,
+              title: 'Pengeluaran',
+              subtitle: 'Listrik, gaji, sewa — untuk laba bersih',
+              onTap: () => context.push('/expenses'),
+            ),
             MenuTile(
               icon: Icons.fact_check_rounded,
               tone: Tone.warning,

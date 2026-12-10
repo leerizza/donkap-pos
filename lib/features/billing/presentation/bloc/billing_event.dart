@@ -15,9 +15,10 @@ class ScanBarcodeEvent extends BillingEvent {
 
 class AddProductToCartEvent extends BillingEvent {
   final Product product;
-  const AddProductToCartEvent(this.product);
+  final int quantity;
+  const AddProductToCartEvent(this.product, {this.quantity = 1});
   @override
-  List<Object> get props => [product];
+  List<Object> get props => [product, quantity];
 }
 
 class RemoveProductFromCartEvent extends BillingEvent {

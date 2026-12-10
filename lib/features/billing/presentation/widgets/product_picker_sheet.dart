@@ -165,6 +165,24 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
                 ],
               ),
             ),
+            if (p.hasPack)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: OutlinedButton(
+                  onPressed: () => context
+                      .read<BillingBloc>()
+                      .add(AddProductToCartEvent(p, quantity: p.packSize)),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    textStyle: const TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700),
+                  ),
+                  child: Text('+1 ${p.packName}'),
+                ),
+              ),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
               child: inCart > 0

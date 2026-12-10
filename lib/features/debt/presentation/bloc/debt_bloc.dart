@@ -42,25 +42,14 @@ class DebtBloc extends Bloc<DebtEvent, DebtState> {
 
   /// Applies a payment to the customer's oldest unpaid entries first.
   Future<void> _onPay(PayCustomerDebt event, Emitter<DebtState> emit) async {
-    final key = CustomerDebt.keyOf(event.customerName);
-    final open = state.debts
-        .where((d) => CustomerDebt.keyOf(d.customerName) == key && !d.isPaid)
-        .toList()
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-
-    var left = event.amount;
-    final now = DateTime.now();
-    final updated = <Debt>[];
-    for (final d in open) {
-      if (left <= 0) break;
-      final pay = left < d.remaining ? left : d.remaining;
-      left -= pay;
-      updated.add(d.copyWith(payments: [
-        ...d.payments,
-        DebtPayment(
-            id: const Uuid().v4(), amount: pay, paidAt: now, note: event.note),
-      ]));
-    }
+    final updated = CustomerDebt.allocatePayment(
+      state.debts,
+      customerName: event.customerName,
+      amount: event.amount,
+      paidAt: DateTime.now(),
+      newId: () => const Uuid().v4(),
+      note: event.note,
+    );
     if (updated.isEmpty) return;
     await _commit(saveDebtsUseCase(updated), emit, 'Pembayaran dicatat');
   }

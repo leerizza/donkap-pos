@@ -26,6 +26,18 @@ class ProductModel extends Product {
   @override
   @HiveField(6, defaultValue: 0.0)
   final double costPrice;
+  @override
+  @HiveField(7, defaultValue: 0)
+  final int wholesaleMinQty;
+  @override
+  @HiveField(8, defaultValue: 0.0)
+  final double wholesalePrice;
+  @override
+  @HiveField(9, defaultValue: '')
+  final String packName;
+  @override
+  @HiveField(10, defaultValue: 0)
+  final int packSize;
 
   const ProductModel({
     required this.id,
@@ -35,6 +47,10 @@ class ProductModel extends Product {
     required this.stock,
     this.category = '',
     this.costPrice = 0,
+    this.wholesaleMinQty = 0,
+    this.wholesalePrice = 0,
+    this.packName = '',
+    this.packSize = 0,
   }) : super(
           id: id,
           name: name,
@@ -43,6 +59,10 @@ class ProductModel extends Product {
           stock: stock,
           category: category,
           costPrice: costPrice,
+          wholesaleMinQty: wholesaleMinQty,
+          wholesalePrice: wholesalePrice,
+          packName: packName,
+          packSize: packSize,
         );
 
   factory ProductModel.fromEntity(Product product) {
@@ -54,6 +74,10 @@ class ProductModel extends Product {
       stock: product.stock,
       category: product.category,
       costPrice: product.costPrice,
+      wholesaleMinQty: product.wholesaleMinQty,
+      wholesalePrice: product.wholesalePrice,
+      packName: product.packName,
+      packSize: product.packSize,
     );
   }
 }

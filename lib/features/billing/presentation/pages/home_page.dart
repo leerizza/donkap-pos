@@ -132,30 +132,47 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(item.product.name),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-          decoration: const InputDecoration(labelText: 'Jumlah'),
-          onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v)),
-        ),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            decoration: const InputDecoration(labelText: 'Jumlah (pcs)'),
+            onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v)),
+          ),
+          if (item.product.hasPack) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final n in [1, 2, 5])
+                ActionChip(
+                  label: Text('$n ${item.product.packName}'),
+                  onPressed: () =>
+                      Navigator.pop(ctx, n * item.product.packSize),
+                ),
+            ]),
+            const SizedBox(height: 6),
+            Text('1 ${item.product.packName} = ${item.product.packSize} pcs',
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ],
+        ]),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
-            onPressed: () =>
-                Navigator.pop(ctx, int.tryParse(controller.text)),
+            onPressed: () => Navigator.pop(ctx, int.tryParse(controller.text)),
             child: const Text('Simpan'),
           ),
         ],
       ),
     );
     if (qty != null && mounted) {
-      context.read<BillingBloc>().add(UpdateQuantityEvent(item.product.id, qty));
+      context
+          .read<BillingBloc>()
+          .add(UpdateQuantityEvent(item.product.id, qty));
     }
   }
 
@@ -188,8 +205,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ? SnackBarAction(
                     label: 'TAMBAH',
                     textColor: const Color(0xFF7EE3D6),
-                    onPressed: () => _push('/products/add',
-                        extra: msg.split(' ')[1]),
+                    onPressed: () =>
+                        _push('/products/add', extra: msg.split(' ')[1]),
                   )
                 : null,
           ));
@@ -283,9 +300,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               children: [
                 BlocBuilder<ShopBloc, ShopState>(
                   builder: (context, state) {
-                    final name = state is ShopLoaded && state.shop.name.isNotEmpty
-                        ? state.shop.name
-                        : 'Donkap POS';
+                    final name =
+                        state is ShopLoaded && state.shop.name.isNotEmpty
+                            ? state.shop.name
+                            : 'Donkap POS';
                     return Text(name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -573,10 +591,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           fontSize: 14.5, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text.rich(TextSpan(children: [
+                    if (item.isWholesale)
+                      TextSpan(
+                          text: '${AppFormatters.rupiah(item.product.price)} ',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.muted,
+                              decoration: TextDecoration.lineThrough)),
                     TextSpan(
-                        text: '${AppFormatters.rupiah(item.product.price)}  ',
-                        style: const TextStyle(
-                            fontSize: 12.5, color: AppColors.muted)),
+                        text: '${AppFormatters.rupiah(item.unitPrice)}  ',
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: item.isWholesale
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                            color: item.isWholesale
+                                ? AppColors.success
+                                : AppColors.muted)),
                     TextSpan(
                         text: AppFormatters.rupiah(item.total),
                         style: const TextStyle(
@@ -584,16 +615,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             fontWeight: FontWeight.w800,
                             color: AppColors.ink)),
                   ])),
+                  if (item.isWholesale)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: StatusBadge('Harga grosir',
+                          tone: Tone.success, icon: Icons.sell_rounded),
+                    )
+                  else if (item.product.hasWholesale)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                          'Beli ${item.product.wholesaleMinQty}+ jadi ${AppFormatters.rupiah(item.product.wholesalePrice)}/pcs',
+                          style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.info)),
+                    ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
             QtyStepper(
               value: item.quantity,
-              onMinus: () => bloc.add(
-                  UpdateQuantityEvent(item.product.id, item.quantity - 1)),
-              onPlus: () => bloc.add(
-                  UpdateQuantityEvent(item.product.id, item.quantity + 1)),
+              onMinus: () => bloc
+                  .add(UpdateQuantityEvent(item.product.id, item.quantity - 1)),
+              onPlus: () => bloc
+                  .add(UpdateQuantityEvent(item.product.id, item.quantity + 1)),
               onTapValue: () => _editQty(item),
             ),
           ],
@@ -642,7 +689,9 @@ class _CornerPainter extends CustomPainter {
       ..lineTo(0, h)
       ..lineTo(0, h - l);
     canvas.drawPath(path, p);
-    canvas.drawLine(Offset(12, h / 2), Offset(w - 12, h / 2),
+    canvas.drawLine(
+        Offset(12, h / 2),
+        Offset(w - 12, h / 2),
         Paint()
           ..color = const Color(0xAAF87171)
           ..strokeWidth = 2);

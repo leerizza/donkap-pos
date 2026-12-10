@@ -11,6 +11,16 @@ class Product extends Equatable {
   /// Harga modal per unit. 0 means not filled in yet.
   final double costPrice;
 
+  /// Harga grosir: [wholesalePrice] per unit once a line reaches
+  /// [wholesaleMinQty] units. 0 = no wholesale tier.
+  final int wholesaleMinQty;
+  final double wholesalePrice;
+
+  /// Bigger selling/buying unit, e.g. "Dus" containing [packSize] units.
+  /// Empty name or size <= 1 = no pack unit.
+  final String packName;
+  final int packSize;
+
   const Product({
     required this.id,
     required this.name,
@@ -19,7 +29,18 @@ class Product extends Equatable {
     this.stock = 0,
     this.category = '',
     this.costPrice = 0,
+    this.wholesaleMinQty = 0,
+    this.wholesalePrice = 0,
+    this.packName = '',
+    this.packSize = 0,
   });
+
+  bool get hasWholesale => wholesaleMinQty > 1 && wholesalePrice > 0;
+  bool get hasPack => packName.isNotEmpty && packSize > 1;
+
+  /// Unit price applied for a cart line of [qty] units.
+  double unitPriceFor(int qty) =>
+      hasWholesale && qty >= wholesaleMinQty ? wholesalePrice : price;
 
   bool get hasCost => costPrice > 0;
   double get margin => price - costPrice;
@@ -32,6 +53,10 @@ class Product extends Equatable {
     int? stock,
     String? category,
     double? costPrice,
+    int? wholesaleMinQty,
+    double? wholesalePrice,
+    String? packName,
+    int? packSize,
   }) {
     return Product(
       id: id,
@@ -41,10 +66,25 @@ class Product extends Equatable {
       stock: stock ?? this.stock,
       category: category ?? this.category,
       costPrice: costPrice ?? this.costPrice,
+      wholesaleMinQty: wholesaleMinQty ?? this.wholesaleMinQty,
+      wholesalePrice: wholesalePrice ?? this.wholesalePrice,
+      packName: packName ?? this.packName,
+      packSize: packSize ?? this.packSize,
     );
   }
 
   @override
-  List<Object?> get props =>
-      [id, name, barcode, price, stock, category, costPrice];
+  List<Object?> get props => [
+        id,
+        name,
+        barcode,
+        price,
+        stock,
+        category,
+        costPrice,
+        wholesaleMinQty,
+        wholesalePrice,
+        packName,
+        packSize,
+      ];
 }

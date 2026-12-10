@@ -81,6 +81,36 @@ class CustomerDebt {
 
   static String keyOf(String name) => name.trim().toLowerCase();
 
+  /// Spreads a payment of [amount] over [customerName]'s unpaid entries,
+  /// oldest first. Returns only the entries that received a payment; any
+  /// amount above the total owed is ignored.
+  static List<Debt> allocatePayment(
+    List<Debt> debts, {
+    required String customerName,
+    required double amount,
+    required DateTime paidAt,
+    required String Function() newId,
+    String note = '',
+  }) {
+    final key = keyOf(customerName);
+    final open = debts
+        .where((d) => keyOf(d.customerName) == key && !d.isPaid)
+        .toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    var left = amount;
+    final updated = <Debt>[];
+    for (final d in open) {
+      if (left <= 0) break;
+      final pay = left < d.remaining ? left : d.remaining;
+      left -= pay;
+      updated.add(d.copyWith(payments: [
+        ...d.payments,
+        DebtPayment(id: newId(), amount: pay, paidAt: paidAt, note: note),
+      ]));
+    }
+    return updated;
+  }
+
   static List<CustomerDebt> group(List<Debt> debts) {
     final map = <String, List<Debt>>{};
     for (final d in debts) {

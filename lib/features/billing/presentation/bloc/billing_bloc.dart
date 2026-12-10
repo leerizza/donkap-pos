@@ -47,7 +47,8 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
         existingIndex >= 0 ? cleanState.cartItems[existingIndex].quantity : 0;
 
     // Block oversell: only enforce if stock is tracked (> 0)
-    if (event.product.stock > 0 && currentQty + 1 > event.product.stock) {
+    final newQty = currentQty + event.quantity;
+    if (event.product.stock > 0 && newQty > event.product.stock) {
       emit(cleanState.copyWith(
           error:
               'Stok tidak cukup. Sisa stok: ${event.product.stock - currentQty}',
@@ -58,13 +59,12 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
 
     if (existingIndex >= 0) {
       final backendItems = List<CartItem>.from(cleanState.cartItems);
-      backendItems[existingIndex] = cleanState.cartItems[existingIndex]
-          .copyWith(quantity: currentQty + 1);
+      backendItems[existingIndex] =
+          cleanState.cartItems[existingIndex].copyWith(quantity: newQty);
       emit(cleanState.copyWith(cartItems: backendItems));
     } else {
-      final newItem = CartItem(product: event.product);
-      emit(cleanState.copyWith(
-          cartItems: [...cleanState.cartItems, newItem]));
+      final newItem = CartItem(product: event.product, quantity: newQty);
+      emit(cleanState.copyWith(cartItems: [...cleanState.cartItems, newItem]));
     }
   }
 
@@ -92,7 +92,7 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
         emit(state.copyWith(
             error: 'Stok tidak cukup. Sisa stok: ${product.stock}',
             clearError: false));
-      emit(state.copyWith(clearError: true));
+        emit(state.copyWith(clearError: true));
         return;
       }
     }

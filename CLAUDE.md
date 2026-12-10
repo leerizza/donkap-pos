@@ -21,6 +21,8 @@ lib/
     ├── product/       # CRUD inventory, harga modal — ProductBloc (+ stock_sync.dart)
     ├── transaction/   # History, void, sales report & profit — TransactionBloc
     ├── debt/          # Kasbon (pay-later) per customer — DebtBloc
+    ├── purchase/      # Barang masuk from suppliers (adds stock, updates harga modal) — PurchaseBloc
+    ├── expense/       # Pengeluaran toko → laba bersih in report — ExpenseBloc
     ├── stock_opname/  # Manual stock corrections — StockAdjustmentBloc
     ├── shop/          # Shop info & QRIS for receipts — ShopBloc
     └── settings/      # "Lainnya" tab, Bluetooth printer — PrinterBloc
@@ -40,6 +42,7 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 - Design for a 360×640dp screen (Galaxy J2 Prime): scrollable pages, primary action in `BottomActionBar`
 - Changing stock from sales/voids: `applyStockDelta(context, {id: delta})` (silent `UpdateProduct`); never rebuild a `Product(...)` by hand — use `product.copyWith(...)` so `costPrice` isn't lost
 - Hive boxes return `List<XModel>` at runtime: don't use `firstWhere(orElse: () => entity)` on them (TypeError → grey screen in release); use `.where(...).firstOrNull ?? fallback`
+- Cart prices: use `CartItem.unitPrice` (applies harga grosir via `Product.unitPriceFor(qty)`), never `product.price`
 - Low-stock threshold: `AppConstants.lowStockThreshold` (= 5) — never hardcode the literal
 
 ### Hive TypeIds (DO NOT REUSE)
@@ -52,8 +55,11 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 | 4 | StockAdjustmentModel |
 | 5 | DebtModel |
 | 6 | DebtPaymentModel |
+| 7 | PurchaseModel |
+| 8 | PurchaseItemModel |
+| 9 | ExpenseModel |
 
-Next available typeId: **7**
+Next available typeId: **10**
 
 New fields on existing models: append a new `@HiveField(n, defaultValue: …)` (never renumber) and add it to `BackupService` export/restore.
 
@@ -89,6 +95,8 @@ Full-screen (root navigator, no bottom bar):
 - `/products/edit/:id` → ProductFormPage (requires `extra: Product`)
 - `/kasbon/customer?name=…` → DebtCustomerPage
 - `/scanner` → ScannerPage (pops with scanned value)
+- `/purchases`, `/purchases/new` → PurchaseListPage / PurchaseFormPage
+- `/expenses` → ExpensePage
 - `/stock-opname`, `/shop`, `/printer`
 
 ### TransactionBloc save flow
@@ -99,6 +107,9 @@ Release builds are signed with `~/.donkap-keys/donkap-pos-release.jks` via `andr
 
 ## Build & Deploy
 ```bash
+# Unit tests (pricing, discount, profit, kasbon allocation, expenses)
+flutter test
+
 # Generate Hive adapters (run after model changes)
 dart run build_runner build --delete-conflicting-outputs
 

@@ -10,7 +10,9 @@ class CartItem extends Equatable {
     this.quantity = 1,
   });
 
-  double get total => product.price * quantity;
+  double get unitPrice => product.unitPriceFor(quantity);
+  bool get isWholesale => unitPrice < product.price;
+  double get total => unitPrice * quantity;
 
   CartItem copyWith({
     Product? product,

@@ -1,0 +1,59 @@
+import 'package:billing_app/core/error/failure.dart';
+import 'package:billing_app/features/billing/presentation/bloc/billing_bloc.dart';
+import 'package:billing_app/features/product/domain/entities/product.dart';
+import 'package:billing_app/features/product/domain/repositories/product_repository.dart';
+import 'package:billing_app/features/product/domain/usecases/product_usecases.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
+
+class _FakeRepo implements ProductRepository {
+  @override
+  Future<Either<Failure, Product>> getProductByBarcode(String barcode) async =>
+      Left(CacheFailure('not found'));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _sabun = Product(
+    id: 's', name: 'Sabun', barcode: '2', price: 5000, stock: 12,
+    wholesaleMinQty: 6, wholesalePrice: 4500, packName: 'Pak', packSize: 6);
+
+BillingBloc _bloc() =>
+    BillingBloc(getProductByBarcodeUseCase: GetProductByBarcodeUseCase(_FakeRepo()));
+
+Future<void> _settle() => Future<void>.delayed(Duration.zero);
+
+void main() {
+  test('tambah satu pak langsung pakai harga grosir', () async {
+    final bloc = _bloc()..add(const AddProductToCartEvent(_sabun, quantity: 6));
+    await _settle();
+    expect(bloc.state.itemCount, 6);
+    expect(bloc.state.subtotal, 6 * 4500);
+    await bloc.close();
+  });
+
+  test('tidak boleh melebihi stok', () async {
+    final bloc = _bloc()
+      ..add(const AddProductToCartEvent(_sabun, quantity: 6))
+      ..add(const AddProductToCartEvent(_sabun, quantity: 6))
+      ..add(const AddProductToCartEvent(_sabun));
+    await _settle();
+    expect(bloc.state.itemCount, 12);
+    await bloc.close();
+  });
+
+  test('diskon persen & nominal tidak melebihi subtotal', () async {
+    final bloc = _bloc()..add(const AddProductToCartEvent(_sabun, quantity: 2));
+    await _settle();
+    bloc.add(const ApplyDiscountEvent(10, DiscountType.percent));
+    await _settle();
+    expect(bloc.state.discountAmount, 1000);
+    expect(bloc.state.totalAmount, 9000);
+
+    bloc.add(const ApplyDiscountEvent(50000, DiscountType.nominal));
+    await _settle();
+    expect(bloc.state.totalAmount, 0);
+    await bloc.close();
+  });
+}

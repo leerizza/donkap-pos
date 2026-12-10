@@ -24,13 +24,17 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       stock: fields[4] as int,
       category: fields[5] as String,
       costPrice: fields[6] == null ? 0.0 : fields[6] as double,
+      wholesaleMinQty: fields[7] == null ? 0 : fields[7] as int,
+      wholesalePrice: fields[8] == null ? 0.0 : fields[8] as double,
+      packName: fields[9] == null ? '' : fields[9] as String,
+      packSize: fields[10] == null ? 0 : fields[10] as int,
     );
   }
 
   @override
   void write(BinaryWriter writer, ProductModel obj) {
     writer
-      ..writeByte(7)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -44,7 +48,15 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       ..writeByte(5)
       ..write(obj.category)
       ..writeByte(6)
-      ..write(obj.costPrice);
+      ..write(obj.costPrice)
+      ..writeByte(7)
+      ..write(obj.wholesaleMinQty)
+      ..writeByte(8)
+      ..write(obj.wholesalePrice)
+      ..writeByte(9)
+      ..write(obj.packName)
+      ..writeByte(10)
+      ..write(obj.packSize);
   }
 
   @override

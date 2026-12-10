@@ -98,7 +98,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           .map((c) => TransactionItem(
                 productId: c.product.id,
                 productName: c.product.name,
-                price: c.product.price,
+                price: c.unitPrice,
                 quantity: c.quantity,
                 total: c.total,
                 costPrice: c.product.costPrice,
@@ -173,8 +173,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: block == null ? () => _complete(billing) : null,
-                    style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 56)),
+                    style:
+                        FilledButton.styleFrom(minimumSize: const Size(0, 56)),
                     icon: const Icon(Icons.check_circle_rounded),
                     label: Text(_method == PaymentMethod.kasbon
                         ? 'Catat sebagai Kasbon'
@@ -310,10 +310,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w600,
                                             color: AppColors.ink)),
-                                    Text(AppFormatters.rupiah(c.product.price),
-                                        style: const TextStyle(
+                                    Text(
+                                        '${AppFormatters.rupiah(c.unitPrice)}${c.isWholesale ? ' · harga grosir' : ''}',
+                                        style: TextStyle(
                                             fontSize: 12,
-                                            color: AppColors.muted)),
+                                            color: c.isWholesale
+                                                ? AppColors.success
+                                                : AppColors.muted)),
                                   ],
                                 ),
                               ),
@@ -571,7 +574,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: SizedBox(
-                    width: 180, height: 180, child: PrettyQrView.data(data: qris)),
+                    width: 180,
+                    height: 180,
+                    child: PrettyQrView.data(data: qris)),
               ),
               const SizedBox(height: 10),
               Text('Nominal: ${AppFormatters.rupiah(billing.totalAmount)}',

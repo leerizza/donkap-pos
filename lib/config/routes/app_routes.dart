@@ -6,9 +6,12 @@ import '../../features/billing/presentation/pages/home_page.dart';
 import '../../features/billing/presentation/pages/scanner_page.dart';
 import '../../features/debt/presentation/pages/debt_customer_page.dart';
 import '../../features/debt/presentation/pages/debt_list_page.dart';
+import '../../features/expense/presentation/pages/expense_page.dart';
 import '../../features/product/domain/entities/product.dart';
 import '../../features/product/presentation/pages/product_form_page.dart';
 import '../../features/product/presentation/pages/product_list_page.dart';
+import '../../features/purchase/presentation/pages/purchase_form_page.dart';
+import '../../features/purchase/presentation/pages/purchase_list_page.dart';
 import '../../features/settings/presentation/pages/more_page.dart';
 import '../../features/settings/presentation/pages/printer_page.dart';
 import '../../features/shop/presentation/pages/shop_details_page.dart';
@@ -87,6 +90,23 @@ final router = GoRouter(
       path: '/scanner',
       parentNavigatorKey: _rootKey,
       builder: (_, __) => const ScannerPage(),
+    ),
+    GoRoute(
+      path: '/purchases',
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const PurchaseListPage(),
+      routes: [
+        GoRoute(
+          path: 'new',
+          parentNavigatorKey: _rootKey,
+          builder: (_, __) => const PurchaseFormPage(),
+        ),
+      ],
+    ),
+    GoRoute(
+      path: '/expenses',
+      parentNavigatorKey: _rootKey,
+      builder: (_, __) => const ExpensePage(),
     ),
     GoRoute(
       path: '/stock-opname',

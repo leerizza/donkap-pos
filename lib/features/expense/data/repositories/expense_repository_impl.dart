@@ -1,0 +1,40 @@
+import 'package:fpdart/fpdart.dart';
+import '../../../../core/data/hive_database.dart';
+import '../../../../core/error/failure.dart';
+import '../../domain/entities/expense.dart';
+import '../../domain/repositories/expense_repository.dart';
+import '../models/expense_model.dart';
+
+class ExpenseRepositoryImpl implements ExpenseRepository {
+  @override
+  Future<Either<Failure, List<Expense>>> getExpenses() async {
+    try {
+      final list = HiveDatabase.expenseBox.values.toList()
+        ..sort((a, b) => b.dateMs.compareTo(a.dateMs));
+      return Right(list);
+    } catch (e) {
+      return Left(CacheFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> saveExpense(Expense expense) async {
+    try {
+      await HiveDatabase.expenseBox
+          .put(expense.id, ExpenseModel.fromEntity(expense));
+      return const Right(null);
+    } catch (e) {
+      return Left(CacheFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> deleteExpense(String id) async {
+    try {
+      await HiveDatabase.expenseBox.delete(id);
+      return const Right(null);
+    } catch (e) {
+      return Left(CacheFailure(e.toString()));
+    }
+  }
+}

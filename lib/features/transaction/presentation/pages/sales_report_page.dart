@@ -8,12 +8,24 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/utils/export_service.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../expense/presentation/bloc/expense_bloc.dart';
 import '../../domain/entities/transaction.dart';
 import '../bloc/transaction_bloc.dart';
 
 enum _Period { today, week, month, all }
 
 extension on _Period {
+  /// Inclusive start of the period; null = no lower bound.
+  DateTime? start(DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    return switch (this) {
+      _Period.today => today,
+      _Period.week => today.subtract(const Duration(days: 6)),
+      _Period.month => DateTime(now.year, now.month),
+      _Period.all => null,
+    };
+  }
+
   String get label => switch (this) {
         _Period.today => 'Hari ini',
         _Period.week => '7 hari',
@@ -34,17 +46,10 @@ class _SalesReportPageState extends State<SalesReportPage> {
   bool _exporting = false;
 
   List<Transaction> _inPeriod(List<Transaction> all) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    return all.where((t) {
-      final d = t.createdAt;
-      return switch (_period) {
-        _Period.today => !d.isBefore(today),
-        _Period.week => !d.isBefore(today.subtract(const Duration(days: 6))),
-        _Period.month => d.year == now.year && d.month == now.month,
-        _Period.all => true,
-      };
-    }).toList();
+    final start = _period.start(DateTime.now());
+    return start == null
+        ? all
+        : all.where((t) => !t.createdAt.isBefore(start)).toList();
   }
 
   Future<void> _export(List<Transaction> sales) async {
@@ -149,8 +154,7 @@ class _SalesReportPageState extends State<SalesReportPage> {
                               child: ChoiceChip(
                                 label: Text(p.label),
                                 selected: _period == p,
-                                onSelected: (_) =>
-                                    setState(() => _period = p),
+                                onSelected: (_) => setState(() => _period = p),
                               ),
                             ),
                         ],
@@ -252,6 +256,8 @@ class _SummaryView extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 10),
+        _NetProfitCard(grossProfit: profit, period: period),
         if (unknownCost > 0) ...[
           const SizedBox(height: 10),
           const InfoBanner(
@@ -268,6 +274,58 @@ class _SummaryView extends StatelessWidget {
         const SizedBox(height: 16),
         _TopProducts(sales: sales),
       ],
+    );
+  }
+}
+
+class _NetProfitCard extends StatelessWidget {
+  final double grossProfit;
+  final _Period period;
+
+  const _NetProfitCard({required this.grossProfit, required this.period});
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final expenses = context.select<ExpenseBloc, double>((b) => b.state
+        .totalBetween(period.start(now) ?? DateTime(2000),
+            now.add(const Duration(days: 1))));
+    final net = grossProfit - expenses;
+    final positive = net >= 0;
+    return AppCard(
+      onTap: () => context.push('/expenses'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            IconBox(Icons.savings_rounded,
+                tone: positive ? Tone.success : Tone.danger, size: 38),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text('Laba bersih',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700, color: AppColors.body)),
+            ),
+            Text(AppFormatters.rupiah(net),
+                style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: positive ? AppColors.success : AppColors.danger)),
+          ]),
+          const SizedBox(height: 10),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          KeyValueRow('Laba kotor', AppFormatters.rupiah(grossProfit)),
+          KeyValueRow('Pengeluaran',
+              expenses > 0 ? '-${AppFormatters.rupiah(expenses)}' : 'Rp 0'),
+          if (expenses == 0)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('Ketuk untuk mencatat pengeluaran toko',
+                  style: TextStyle(fontSize: 12, color: AppColors.primary)),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -289,7 +347,8 @@ class _PaymentBreakdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final byMethod = <PaymentMethod, double>{};
     for (final t in sales) {
-      byMethod[t.paymentMethod] = (byMethod[t.paymentMethod] ?? 0) + t.totalAmount;
+      byMethod[t.paymentMethod] =
+          (byMethod[t.paymentMethod] ?? 0) + t.totalAmount;
     }
     final entries = byMethod.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -379,10 +438,10 @@ class _SalesChart extends StatelessWidget {
                       const FlLine(color: AppColors.border, strokeWidth: 1),
                 ),
                 titlesData: FlTitlesData(
-                  topTitles:
-                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles:
-                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
@@ -431,8 +490,8 @@ class _SalesChart extends StatelessWidget {
                         color: values[i] > 0
                             ? AppColors.primary
                             : AppColors.border,
-                        borderRadius:
-                            const BorderRadius.vertical(top: Radius.circular(4)),
+                        borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4)),
                       ),
                     ]),
                 ],
@@ -466,7 +525,8 @@ class _SalesChart extends StatelessWidget {
         final days = List<double>.filled(7, 0);
         final today = DateTime(now.year, now.month, now.day);
         for (final t in sales) {
-          final d = DateTime(t.createdAt.year, t.createdAt.month, t.createdAt.day);
+          final d =
+              DateTime(t.createdAt.year, t.createdAt.month, t.createdAt.day);
           final idx = 6 - today.difference(d).inDays;
           if (idx >= 0 && idx < 7) days[idx] += t.totalAmount;
         }
@@ -520,7 +580,8 @@ class _TopProducts extends StatelessWidget {
         revenue[i.productName] = (revenue[i.productName] ?? 0) + i.total;
       }
     }
-    final top = qty.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final top = qty.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
     if (top.isEmpty) return const SizedBox.shrink();
     final maxQty = top.first.value;
 
