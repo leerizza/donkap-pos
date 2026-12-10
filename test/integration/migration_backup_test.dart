@@ -40,7 +40,7 @@ void main() {
     test('data produk lain tidak berubah', () async {
       await HiveDatabase.productBox.put(
           'x',
-          const ProductModel(
+          ProductModel(
               id: 'x',
               name: 'Kopi',
               barcode: '1',
@@ -139,7 +139,7 @@ void main() {
     test('penulisan gagal di tengah: data lama dikembalikan', () async {
       await seed();
       final incoming = jsonEncode(BackupCodec.encode(BackupData(products: [
-        const ProductModel(
+        ProductModel(
             id: 'z', name: 'Baru', barcode: '', price: 1, stock: 1),
       ])));
       final msg = await service.restoreFromJson(incoming, replace: (d) async {

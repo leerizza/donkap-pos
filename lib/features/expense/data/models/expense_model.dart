@@ -19,6 +19,9 @@ class ExpenseModel extends Expense {
   final String note;
   @HiveField(4)
   final int dateMs;
+  @override
+  @HiveField(5, defaultValue: '')
+  final String cashSessionId;
 
   ExpenseModel({
     required this.id,
@@ -26,12 +29,14 @@ class ExpenseModel extends Expense {
     required this.amount,
     this.note = '',
     required this.dateMs,
+    this.cashSessionId = '',
   }) : super(
           id: id,
           category: category,
           amount: amount,
           note: note,
           date: DateTime.fromMillisecondsSinceEpoch(dateMs),
+          cashSessionId: cashSessionId,
         );
 
   factory ExpenseModel.fromEntity(Expense e) => ExpenseModel(
@@ -40,5 +45,6 @@ class ExpenseModel extends Expense {
         amount: e.amount,
         note: e.note,
         dateMs: e.date.millisecondsSinceEpoch,
+        cashSessionId: e.cashSessionId,
       );
 }

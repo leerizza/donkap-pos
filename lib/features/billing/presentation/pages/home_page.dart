@@ -188,21 +188,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-            decoration: const InputDecoration(labelText: 'Jumlah (pcs)'),
+            decoration: InputDecoration(
+                labelText: 'Jumlah (${item.product.unitLabel})'),
             onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v)),
           ),
-          if (item.product.hasPack) ...[
+          for (final u in item.product.units) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final n in [1, 2, 5])
                 ActionChip(
-                  label: Text('$n ${item.product.packName}'),
-                  onPressed: () =>
-                      Navigator.pop(ctx, n * item.product.packSize),
+                  label: Text('$n ${u.name}'),
+                  onPressed: () => Navigator.pop(ctx, n * u.size),
                 ),
             ]),
             const SizedBox(height: 6),
-            Text('1 ${item.product.packName} = ${item.product.packSize} pcs',
+            Text(
+                '1 ${u.name} = ${u.size} ${item.product.unitLabel}'
+                '${u.price > 0 ? ' · ${AppFormatters.rupiah(u.price)}' : ''}',
                 style: const TextStyle(fontSize: 12, color: AppColors.muted)),
           ],
         ]),
@@ -623,7 +625,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ] else
                         TextSpan(
                             text:
-                                '${AppFormatters.rupiah(item.unitPrice)}/pcs'),
+                                '${AppFormatters.rupiah(item.unitPrice)}/${p.unitLabel}'),
                     ]),
                     style:
                         const TextStyle(fontSize: 12.5, color: AppColors.muted),

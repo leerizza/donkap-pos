@@ -15,6 +15,25 @@ app versions are not supported after upgrade (they would ignore the new fields).
 New box: `operation_journal` (untyped, empty except during an operation). No new TypeIds.
 Next free TypeId stays **10**.
 
+## Phase 3 fields and boxes
+
+| Model (typeId) | HiveField | Field | Legacy value | Meaning |
+|---|---|---|---|---|
+| ProductModel (0) | 12 | `unit` String | '' | base unit name, '' = pcs |
+| ProductModel (0) | 13 | `unitsRaw` List? | null | extra units as maps (name, size, barcode, price) |
+| PurchaseModel (7) | 5 | `supplierId` String | '' | link to supplier; typed name kept |
+| ExpenseModel (9) | 5 | `cashSessionId` String | '' | expense taken from the drawer of that shift |
+
+New typed models: `StockMovementModel` (10), `SupplierModel` (11), `CashSessionModel`
+(12), `CashEntryModel` (13). New boxes: `stock_movements`, `suppliers`,
+`cash_sessions`. Next free TypeId: **14**.
+
+Start-up order: `recoverInterruptedRestore` → `journal.recover()` →
+`StockTrackingMigration` → `StockLedgerMigration` (opening balances, see INVENTORY.md)
+→ `SupplierMigration` (one supplier per distinct normalised name in old purchases,
+purchases get `supplierId`, names are kept as typed). Both new migrations run once,
+are journaled, and also run after a restore.
+
 ## Stock tracking migration (`StockTrackingMigration`)
 
 Old behaviour: stock was enforced only while above 0; a product at 0 could be sold.
@@ -32,8 +51,10 @@ Runs once; products with an explicit flag are never changed.
 
 ## Backup format
 
+Version 5 adds `stockMovements`, `suppliers`, `cashSessions`, purchase `supplierId`,
+expense `cashSessionId`, product `unit` and `units`.
 Version 4 adds `trackStock`, `stockDeducted`, `refundAmount`, `cancelledAtMs`.
-Versions 1–3 are still restored (missing fields = legacy values above; the stock
+Versions 1–4 are still restored (missing fields = legacy values above; the stock
 tracking migration then applies on the next start).
 
 ## Money: plan toward integer rupiah (not migrated yet)
@@ -49,8 +70,8 @@ Rules from Phase 1 on:
 | Discount (percent) | `round()` half-up to whole rupiah, then capped at subtotal |
 | Discount (nominal) | whole rupiah, capped at subtotal |
 | Wholesale unit price | entered as whole rupiah; line total = unit × qty (exact) |
-| Unit conversion (pack) | quantities are integer base units; no price division |
-| Inventory cost | entered whole rupiah per base unit (weighted average in Phase 3 will round half-up per unit) |
+| Unit conversion | quantities are integer base units; unit prices apply to whole units only, no price division |
+| Inventory cost | weighted average per base unit, rounded half-up to whole rupiah on each purchase |
 | Gross profit | sum of stored snapshots; no recomputation from current cost |
 | Kasbon payments / refunds | whole rupiah entered by the user |
 

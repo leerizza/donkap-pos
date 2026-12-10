@@ -8,7 +8,11 @@ import 'config/routes/app_routes.dart';
 import 'core/data/hive_database.dart';
 import 'core/data/operation_journal.dart';
 import 'core/utils/backup_service.dart';
+import 'features/inventory/data/stock_ledger_migration.dart';
 import 'features/product/data/stock_tracking_migration.dart';
+import 'features/supplier/data/supplier_directory.dart';
+import 'features/supplier/presentation/bloc/supplier_bloc.dart';
+import 'features/cash/presentation/bloc/cash_bloc.dart';
 import 'core/service_locator.dart' as di;
 import 'core/theme/app_theme.dart';
 import 'features/billing/presentation/bloc/billing_bloc.dart';
@@ -33,6 +37,8 @@ void main() async {
   await BackupService.recoverInterruptedRestore();
   await di.sl<OperationJournal>().recover();
   await StockTrackingMigration.run();
+  await StockLedgerMigration.run(di.sl<OperationJournal>());
+  await SupplierMigration.run(di.sl<OperationJournal>());
   runApp(const MyApp());
 }
 
@@ -60,6 +66,10 @@ class MyApp extends StatelessWidget {
             create: (_) => di.sl<DebtBloc>()..add(LoadDebts())),
         BlocProvider<PurchaseBloc>(
             create: (_) => di.sl<PurchaseBloc>()..add(LoadPurchases())),
+        BlocProvider<CashBloc>(
+            create: (_) => di.sl<CashBloc>()..add(LoadCash())),
+        BlocProvider<SupplierBloc>(
+            create: (_) => di.sl<SupplierBloc>()..add(LoadSuppliers())),
         BlocProvider<ExpenseBloc>(
             create: (_) => di.sl<ExpenseBloc>()..add(LoadExpenses())),
       ],

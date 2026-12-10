@@ -4,5 +4,8 @@ import '../entities/stock_adjustment.dart';
 
 abstract class StockAdjustmentRepository {
   Future<Either<Failure, List<StockAdjustment>>> getAdjustments();
-  Future<Either<Failure, void>> saveAdjustment(StockAdjustment adjustment);
+
+  /// Journaled: adjustment record, product stock and ledger entry together.
+  Future<Either<Failure, StockAdjustment>> commitStockChange(
+      StockChangeRequest request);
 }

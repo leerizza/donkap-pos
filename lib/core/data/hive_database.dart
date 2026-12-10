@@ -7,6 +7,9 @@ import '../../features/stock_opname/data/models/stock_adjustment_model.dart';
 import '../../features/debt/data/models/debt_model.dart';
 import '../../features/expense/data/models/expense_model.dart';
 import '../../features/purchase/data/models/purchase_model.dart';
+import '../../features/inventory/data/models/stock_movement_model.dart';
+import '../../features/supplier/data/models/supplier_model.dart';
+import '../../features/cash/data/models/cash_session_model.dart';
 
 class HiveDatabase {
   static const String productBoxName = 'products';
@@ -17,6 +20,9 @@ class HiveDatabase {
   static const String debtBoxName = 'debts';
   static const String purchaseBoxName = 'purchases';
   static const String expenseBoxName = 'expenses';
+  static const String stockMovementBoxName = 'stock_movements';
+  static const String supplierBoxName = 'suppliers';
+  static const String cashSessionBoxName = 'cash_sessions';
 
   static const String journalBoxName = 'operation_journal';
 
@@ -43,6 +49,10 @@ class HiveDatabase {
     _register(PurchaseModelAdapter());
     _register(PurchaseItemModelAdapter());
     _register(ExpenseModelAdapter());
+    _register(StockMovementModelAdapter());
+    _register(SupplierModelAdapter());
+    _register(CashEntryModelAdapter());
+    _register(CashSessionModelAdapter());
   }
 
   static Future<void> openBoxes() async {
@@ -54,6 +64,9 @@ class HiveDatabase {
     await Hive.openBox<DebtModel>(debtBoxName);
     await Hive.openBox<PurchaseModel>(purchaseBoxName);
     await Hive.openBox<ExpenseModel>(expenseBoxName);
+    await Hive.openBox<StockMovementModel>(stockMovementBoxName);
+    await Hive.openBox<SupplierModel>(supplierBoxName);
+    await Hive.openBox<CashSessionModel>(cashSessionBoxName);
     await Hive.openBox(journalBoxName);
   }
 
@@ -70,6 +83,12 @@ class HiveDatabase {
       Hive.box<PurchaseModel>(purchaseBoxName);
   static Box<ExpenseModel> get expenseBox =>
       Hive.box<ExpenseModel>(expenseBoxName);
+  static Box<StockMovementModel> get stockMovementBox =>
+      Hive.box<StockMovementModel>(stockMovementBoxName);
+  static Box<SupplierModel> get supplierBox =>
+      Hive.box<SupplierModel>(supplierBoxName);
+  static Box<CashSessionModel> get cashSessionBox =>
+      Hive.box<CashSessionModel>(cashSessionBoxName);
   static Box get journalBox => Hive.box(journalBoxName);
 
   /// The open box called [name] with its stored type (Hive refuses an
@@ -83,6 +102,9 @@ class HiveDatabase {
         debtBoxName => debtBox,
         purchaseBoxName => purchaseBox,
         expenseBoxName => expenseBox,
+        stockMovementBoxName => stockMovementBox,
+        supplierBoxName => supplierBox,
+        cashSessionBoxName => cashSessionBox,
         _ => throw ArgumentError('Unknown box $name'),
       };
 }

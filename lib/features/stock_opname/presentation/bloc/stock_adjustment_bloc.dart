@@ -10,14 +10,14 @@ part 'stock_adjustment_state.dart';
 class StockAdjustmentBloc
     extends Bloc<StockAdjustmentEvent, StockAdjustmentState> {
   final GetStockAdjustmentsUseCase getStockAdjustmentsUseCase;
-  final SaveStockAdjustmentUseCase saveStockAdjustmentUseCase;
+  final CommitStockChangeUseCase commitStockChangeUseCase;
 
   StockAdjustmentBloc({
     required this.getStockAdjustmentsUseCase,
-    required this.saveStockAdjustmentUseCase,
+    required this.commitStockChangeUseCase,
   }) : super(const StockAdjustmentState()) {
     on<LoadStockAdjustments>(_onLoad);
-    on<SaveStockAdjustment>(_onSave);
+    on<CommitStockChange>(_onCommit);
   }
 
   Future<void> _onLoad(
@@ -32,16 +32,23 @@ class StockAdjustmentBloc
     );
   }
 
-  Future<void> _onSave(
-      SaveStockAdjustment event, Emitter<StockAdjustmentState> emit) async {
-    final result = await saveStockAdjustmentUseCase(event.adjustment);
+  /// Success is emitted only after the journaled write returned.
+  Future<void> _onCommit(
+      CommitStockChange event, Emitter<StockAdjustmentState> emit) async {
+    final id = event.request.operationId;
+    emit(state.copyWith(
+        status: StockAdjustmentStatus.submitting, operationId: id));
+    final result = await commitStockChangeUseCase(event.request);
     result.fold(
       (failure) => emit(state.copyWith(
-          status: StockAdjustmentStatus.error, message: failure.message)),
-      (_) {
+          status: StockAdjustmentStatus.error,
+          message: failure.message,
+          operationId: id)),
+      (adjustment) {
         emit(state.copyWith(
             status: StockAdjustmentStatus.success,
-            message: 'Penyesuaian stok disimpan'));
+            last: adjustment,
+            operationId: id));
         add(LoadStockAdjustments());
       },
     );

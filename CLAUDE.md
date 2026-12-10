@@ -23,7 +23,10 @@ lib/
     ├── debt/          # Kasbon (pay-later) per customer — DebtBloc
     ├── purchase/      # Barang masuk from suppliers (adds stock, updates harga modal) — PurchaseBloc
     ├── expense/       # Pengeluaran toko → laba bersih in report — ExpenseBloc
-    ├── stock_opname/  # Manual stock corrections — StockAdjustmentBloc
+    ├── stock_opname/  # Opname, Tambah stok, rusak/retur — journaled CommitStockChange
+    ├── inventory/     # Stock ledger (riwayat stok), opening-balance migration, restock advice
+    ├── supplier/      # Supplier master — SupplierBloc, SupplierDirectory (links purchases)
+    ├── cash/          # Kas harian: buka/tutup kasir — CashBloc
     ├── shop/          # Shop info & QRIS for receipts — ShopBloc
     └── settings/      # "Lainnya" tab, Bluetooth printer — PrinterBloc
 ```
@@ -50,6 +53,10 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 - Cart prices: use `CartItem.unitPrice` (applies harga grosir via `Product.unitPriceFor(qty)`), never `product.price`
 - Low-stock threshold: `AppConstants.lowStockThreshold` (= 5) — never hardcode the literal
 - Visual rules: docs/DESIGN_SYSTEM.md — radius only via `AppRadius` (6/8/12), no gradients/glass/pastel icon boxes/nested cards; icon-only buttons need `tooltip`; tab-page FABs use `heroTag: null`
+- Every tracked stock change writes a ledger entry (`StockLedger.entry`) in the same journal commit — use `CommitStockChangeUseCase` (opname, Tambah stok, rusak, retur) or `productWrites` (product save/import); never `productBox.put` a changed stock directly. See docs/INVENTORY.md
+- Harga modal is a weighted average (`AverageCost.after`) updated only by barang masuk; sale items keep their own cost snapshot
+- Stock is in the base unit; extra units (`Product.extraUnits`, legacy `packName`/`packSize` via `Product.units`) only convert. Line totals: `Product.lineTotal(qty)` / `CartItem.total`; barcode lookup must check `Product.quantityForBarcode`
+- Kas harian figures come from `CashSummary.compute` (QRIS/transfer never in the drawer); see docs/CASH_REGISTER.md
 - Laporan figures come from `ReportSummary.compute` (sales ≠ kas masuk; kasbon repayments are cash, not sales; barang masuk is not an expense)
 
 ### Hive TypeIds (DO NOT REUSE)
@@ -65,12 +72,16 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 | 7 | PurchaseModel |
 | 8 | PurchaseItemModel |
 | 9 | ExpenseModel |
+| 10 | StockMovementModel |
+| 11 | SupplierModel |
+| 12 | CashSessionModel |
+| 13 | CashEntryModel |
 
-Next available typeId: **10**
+Next available typeId: **14**
 
 New fields on existing models: append a new `@HiveField(n, …)` (never renumber), nullable or with `defaultValue`, add it to `BackupCodec` encode/decode (bump `BackupCodec.version`, keep older versions readable) and document it in docs/DATA_MIGRATION.md.
 
-Box `operation_journal` (untyped) holds in-flight multi-box operations; `main.dart` recovers it at start-up after `recoverInterruptedRestore()` and before `StockTrackingMigration`.
+Box `operation_journal` (untyped) holds in-flight multi-box operations; `main.dart` recovers it at start-up after `recoverInterruptedRestore()`, then runs `StockTrackingMigration` → `StockLedgerMigration` → `SupplierMigration` (also after a restore).
 
 ### After adding/changing Hive models
 ```bash
@@ -107,6 +118,8 @@ Full-screen (root navigator, no bottom bar):
 - `/purchases`, `/purchases/new` → PurchaseListPage / PurchaseFormPage
 - `/expenses` → ExpensePage
 - `/stock-opname`, `/shop`, `/printer`
+- `/products/history` (extra Product), `/products/import`, `/restock`
+- `/suppliers`, `/suppliers/detail` (extra supplier id), `/cash`, `/cash/session` (extra session id)
 
 ### After journaled operations
 TransactionBloc only loads. After a successful sale/void/purchase the page reloads `ProductBloc`, `TransactionBloc` and (kasbon) `DebtBloc`. `CheckoutBloc` and `VoidSaleBloc` are provided per route in `app_routes.dart`.

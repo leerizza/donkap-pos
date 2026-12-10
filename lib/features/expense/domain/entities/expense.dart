@@ -16,14 +16,18 @@ class Expense extends Equatable {
   final String note;
   final DateTime date;
 
+  /// Set when the money was taken from the drawer of an open cashier shift.
+  final String cashSessionId;
+
   const Expense({
     required this.id,
     required this.category,
     required this.amount,
     this.note = '',
     required this.date,
+    this.cashSessionId = '',
   });
 
   @override
-  List<Object?> get props => [id, category, amount, note, date];
+  List<Object?> get props => [id, category, amount, note, date, cashSessionId];
 }

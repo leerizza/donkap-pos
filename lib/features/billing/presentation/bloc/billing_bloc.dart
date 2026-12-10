@@ -32,7 +32,8 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
         emit(state.copyWith(clearError: true));
       },
       (product) {
-        add(AddProductToCartEvent(product));
+        add(AddProductToCartEvent(product,
+            quantity: product.quantityForBarcode(event.barcode) ?? 1));
       },
     );
   }

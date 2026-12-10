@@ -47,8 +47,7 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
           status: ProductStatus.error, message: failure.message)),
       (_) {
         emit(state.copyWith(
-            status: ProductStatus.success,
-            message: 'Produk ditambahkan'));
+            status: ProductStatus.success, message: 'Produk ditambahkan'));
         add(LoadProducts());
       },
     );
@@ -78,8 +77,7 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
           status: ProductStatus.error, message: failure.message)),
       (_) {
         emit(state.copyWith(
-            status: ProductStatus.success,
-            message: 'Produk dihapus'));
+            status: ProductStatus.success, message: 'Produk dihapus'));
         add(LoadProducts());
       },
     );

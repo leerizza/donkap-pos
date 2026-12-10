@@ -2,6 +2,43 @@ import 'package:equatable/equatable.dart';
 
 import '../../../../core/utils/app_constants.dart';
 
+/// A bigger unit of the same product (Pak, Dus, Renteng…). Stock is always
+/// kept in the base unit: selling 1 Dus of [size] 40 deducts 40.
+class ProductUnit extends Equatable {
+  static const presets = ['Pak', 'Dus', 'Renteng', 'Lusin', 'Karton', 'Bal'];
+
+  final String name;
+  final int size;
+
+  /// Own barcode printed on the unit; scanning it adds [size] base units.
+  final String barcode;
+
+  /// Price of one whole unit. 0 = no special price (base price × size).
+  final double price;
+
+  const ProductUnit({
+    required this.name,
+    required this.size,
+    this.barcode = '',
+    this.price = 0,
+  });
+
+  bool get isValid => name.trim().isNotEmpty && size > 1;
+
+  Map<String, Object> toMap() =>
+      {'name': name, 'size': size, 'barcode': barcode, 'price': price};
+
+  static ProductUnit fromMap(Map m) => ProductUnit(
+        name: '${m['name'] ?? ''}',
+        size: (m['size'] as num?)?.toInt() ?? 0,
+        barcode: '${m['barcode'] ?? ''}',
+        price: (m['price'] as num?)?.toDouble() ?? 0,
+      );
+
+  @override
+  List<Object?> get props => [name, size, barcode, price];
+}
+
 class Product extends Equatable {
   final String id;
   final String name;
@@ -27,6 +64,13 @@ class Product extends Equatable {
   /// checked or deducted). See docs/DATA_MIGRATION.md for legacy products.
   final bool trackStock;
 
+  /// Base unit name (stock unit). Empty = "pcs".
+  final String unit;
+
+  /// Bigger units. Empty for products from before multi-unit; those still
+  /// get their legacy [packName]/[packSize] through [units].
+  final List<ProductUnit> extraUnits;
+
   const Product({
     required this.id,
     required this.name,
@@ -40,7 +84,48 @@ class Product extends Equatable {
     this.packName = '',
     this.packSize = 0,
     this.trackStock = true,
+    this.unit = '',
+    this.extraUnits = const [],
   });
+
+  String get unitLabel => unit.trim().isEmpty ? 'pcs' : unit.trim();
+
+  List<ProductUnit> get units => extraUnits.isNotEmpty
+      ? extraUnits
+      : hasPack
+          ? [ProductUnit(name: packName, size: packSize)]
+          : const [];
+
+  /// Base units added by scanning [code]: 1 for the product's own barcode,
+  /// the unit size for a unit barcode, null when the code is not this
+  /// product's.
+  int? quantityForBarcode(String code) {
+    if (code.isEmpty) return null;
+    if (barcode == code) return 1;
+    return units.where((u) => u.barcode == code).firstOrNull?.size;
+  }
+
+  Iterable<String> get allBarcodes =>
+      [barcode, ...units.map((u) => u.barcode)].where((b) => b.isNotEmpty);
+
+  /// Whole-rupiah total for [qty] base units: whole priced units first
+  /// (largest first), the rest at [unitPriceFor]. Never more than the
+  /// plain per-unit price, so a unit price can only make it cheaper.
+  double lineTotal(int qty) {
+    final plain = unitPriceFor(qty) * qty;
+    final priced = units.where((u) => u.price > 0 && u.size > 1).toList()
+      ..sort((a, b) => b.size.compareTo(a.size));
+    if (priced.isEmpty) return plain;
+    var rest = qty;
+    var total = 0.0;
+    for (final u in priced) {
+      final n = rest ~/ u.size;
+      total += n * u.price;
+      rest -= n * u.size;
+    }
+    total += unitPriceFor(qty) * rest;
+    return total < plain ? total : plain;
+  }
 
   bool get hasWholesale => wholesaleMinQty > 1 && wholesalePrice > 0;
   bool get hasPack => packName.isNotEmpty && packSize > 1;
@@ -67,6 +152,8 @@ class Product extends Equatable {
     String? packName,
     int? packSize,
     bool? trackStock,
+    String? unit,
+    List<ProductUnit>? extraUnits,
   }) {
     return Product(
       id: id,
@@ -81,6 +168,8 @@ class Product extends Equatable {
       packName: packName ?? this.packName,
       packSize: packSize ?? this.packSize,
       trackStock: trackStock ?? this.trackStock,
+      unit: unit ?? this.unit,
+      extraUnits: extraUnits ?? this.extraUnits,
     );
   }
 
@@ -98,5 +187,7 @@ class Product extends Equatable {
         packName,
         packSize,
         trackStock,
+        unit,
+        extraUnits,
       ];
 }

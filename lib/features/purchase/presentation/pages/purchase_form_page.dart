@@ -10,6 +10,7 @@ import '../../../../core/widgets/app_widgets.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../domain/entities/purchase.dart';
+import '../../../supplier/presentation/bloc/supplier_bloc.dart';
 import '../bloc/purchase_bloc.dart';
 
 class _Line {
@@ -87,17 +88,14 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
   Future<void> _scan() async {
     final code = await context.push<String>('/scanner');
     if (code == null || !mounted) return;
-    final p = context
-        .read<ProductBloc>()
-        .state
-        .products
-        .where((p) => p.barcode == code)
-        .firstOrNull;
+    final products = context.read<ProductBloc>().state.products;
+    final p = products.where((p) => p.barcode == code).firstOrNull ??
+        products.where((p) => p.quantityForBarcode(code) != null).firstOrNull;
     if (p == null) {
       showAppSnack(context, 'Barcode $code belum terdaftar di produk',
           tone: Tone.warning);
     } else {
-      _addProduct(p);
+      _addProduct(p, quantity: p.quantityForBarcode(code) ?? 1);
     }
   }
 
@@ -130,6 +128,7 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
       showAppSnack(context, state.error!, tone: Tone.danger);
     } else if (state.savedId == _purchaseId) {
       context.read<ProductBloc>().add(LoadProducts());
+      context.read<SupplierBloc>().add(LoadSuppliers());
       final units = _lines.fold(0, (s, l) => s + l.quantity);
       showAppSnack(context, 'Stok $units barang ditambahkan',
           tone: Tone.success);
@@ -139,7 +138,9 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final suppliers = context.read<PurchaseBloc>().state.suppliers;
+    final suppliers = [
+      for (final s in context.read<SupplierBloc>().state.active) s.name
+    ];
     final block = _blockReason;
 
     final saving = context.watch<PurchaseBloc>().state.submitting;
@@ -168,7 +169,8 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
                       focusNode: focus,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
-                        hintText: 'cth. Toko Grosir Jaya',
+                        hintText: 'Pilih atau ketik nama baru',
+                        helperText: 'Nama baru otomatis masuk daftar supplier',
                         prefixIcon: Icon(Icons.local_shipping_rounded),
                       ),
                       onChanged: (v) => _supplier.text = v,
@@ -179,7 +181,7 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
             ),
             const SizedBox(height: 16),
             SectionTitle('Barang (${_lines.length})',
-                subtitle: 'Harga modal produk ikut diperbarui'),
+                subtitle: 'Harga modal jadi rata-rata stok lama dan baru'),
             if (_lines.isEmpty)
               const AppCard(
                 child: Padding(
@@ -321,18 +323,21 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
               ],
             ),
           ),
-          if (p.hasPack || l.total > 0) ...[
+          if (p.units.isNotEmpty || l.total > 0) ...[
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Row(children: [
-                if (p.hasPack)
-                  ActionChip(
-                    label: Text('+1 ${p.packName} (${p.packSize})'),
-                    onPressed: () => setState(
-                        () => l.qty.text = '${l.quantity + p.packSize}'),
-                  ),
-                const Spacer(),
+                Expanded(
+                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final u in p.units)
+                      ActionChip(
+                        label: Text('+1 ${u.name} (${u.size})'),
+                        onPressed: () => setState(
+                            () => l.qty.text = '${l.quantity + u.size}'),
+                      ),
+                  ]),
+                ),
                 if (l.total > 0)
                   Text(AppFormatters.rupiah(l.total),
                       style: const TextStyle(

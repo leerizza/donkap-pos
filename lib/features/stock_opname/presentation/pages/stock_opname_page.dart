@@ -16,7 +16,20 @@ String reasonLabel(StockAdjustmentReason reason) => switch (reason) {
       StockAdjustmentReason.lost => 'Hilang',
       StockAdjustmentReason.correction => 'Koreksi hitung',
       StockAdjustmentReason.other => 'Lainnya',
+      StockAdjustmentReason.expired => 'Kedaluwarsa',
+      StockAdjustmentReason.returnToSupplier => 'Retur ke supplier',
+      StockAdjustmentReason.restock => 'Tambah stok',
     };
+
+/// Reasons offered in stock opname ("Tambah stok" has its own dialog).
+const opnameReasons = [
+  StockAdjustmentReason.correction,
+  StockAdjustmentReason.damaged,
+  StockAdjustmentReason.expired,
+  StockAdjustmentReason.lost,
+  StockAdjustmentReason.returnToSupplier,
+  StockAdjustmentReason.other,
+];
 
 class StockOpnamePage extends StatefulWidget {
   const StockOpnamePage({super.key});
@@ -27,6 +40,22 @@ class StockOpnamePage extends StatefulWidget {
 
 class _StockOpnamePageState extends State<StockOpnamePage> {
   String _query = '';
+  String? _pendingId;
+
+  void _onAdjustmentState(BuildContext context, StockAdjustmentState state) {
+    if (state.operationId != _pendingId) return;
+    if (state.status == StockAdjustmentStatus.success) {
+      _pendingId = null;
+      context.read<ProductBloc>().add(LoadProducts());
+      final a = state.last!;
+      showAppSnack(context, 'Stok ${a.productName} jadi ${a.newStock}',
+          tone: Tone.success);
+    } else if (state.status == StockAdjustmentStatus.error) {
+      _pendingId = null;
+      showAppSnack(context, state.message ?? 'Gagal menyimpan',
+          tone: Tone.danger);
+    }
+  }
 
   @override
   void initState() {
@@ -64,13 +93,15 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
                     style: const TextStyle(
                         fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
-                Text('Stok di aplikasi: ${product.stock} pcs',
+                Text(
+                    product.trackStock
+                        ? 'Stok di aplikasi: ${product.stock} pcs'
+                        : 'Stok belum dihitung. Hasil hitung jadi saldo awal.',
                     style: const TextStyle(color: AppColors.muted)),
                 const SizedBox(height: 18),
                 const FieldLabel('Stok fisik hasil hitung'),
                 Row(children: [
-                  _RoundBtn(Icons.remove_rounded,
-                      () => setCount(counted - 1)),
+                  _RoundBtn(Icons.remove_rounded, () => setCount(counted - 1)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
@@ -103,7 +134,7 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
                 const SizedBox(height: 18),
                 const FieldLabel('Alasan'),
                 Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final r in StockAdjustmentReason.values)
+                  for (final r in opnameReasons)
                     ChoiceChip(
                       label: Text(reasonLabel(r)),
                       selected: reason == r,
@@ -120,7 +151,9 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
                 ),
                 const SizedBox(height: 20),
                 FilledButton.icon(
-                  onPressed: delta == 0 ? null : () => Navigator.pop(ctx, true),
+                  onPressed: delta == 0 && product.trackStock
+                      ? null
+                      : () => Navigator.pop(ctx, true),
                   icon: const Icon(Icons.check_rounded),
                   label: const Text('Simpan Penyesuaian'),
                 ),
@@ -132,47 +165,45 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
     );
 
     if (saved != true || !mounted) return;
-    final newStock =
-        (int.tryParse(ctrl.text) ?? product.stock).clamp(0, 1 << 31);
-    context.read<StockAdjustmentBloc>().add(SaveStockAdjustment(StockAdjustment(
-          id: const Uuid().v4(),
+    final id = const Uuid().v4();
+    _pendingId = id;
+    context
+        .read<StockAdjustmentBloc>()
+        .add(CommitStockChange(StockChangeRequest(
+          operationId: id,
           productId: product.id,
-          productName: product.name,
-          previousStock: product.stock,
-          newStock: newStock,
+          setCount: true,
+          quantity: int.tryParse(ctrl.text) ?? product.stock,
           reason: reason,
           note: note.text.trim(),
-          createdAt: DateTime.now(),
+          at: DateTime.now(),
         )));
-    context
-        .read<ProductBloc>()
-        .add(UpdateProduct(product.copyWith(stock: newStock), silent: true));
-    showAppSnack(context, 'Stok ${product.name} jadi $newStock',
-        tone: Tone.success);
   }
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Stock Opname'),
-          bottom: const TabBar(
-            labelColor: AppColors.primaryDark,
-            unselectedLabelColor: AppColors.muted,
-            indicatorColor: AppColors.primary,
-            indicatorSize: TabBarIndicatorSize.label,
-            labelStyle: TextStyle(
-                fontFamily: AppTheme.fontFamily,
-                fontWeight: FontWeight.w700,
-                fontSize: 14),
-            tabs: [Tab(text: 'Hitung stok'), Tab(text: 'Riwayat')],
+    return BlocListener<StockAdjustmentBloc, StockAdjustmentState>(
+        listener: _onAdjustmentState,
+        child: DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              title: const Text('Stock Opname'),
+              bottom: const TabBar(
+                labelColor: AppColors.primaryDark,
+                unselectedLabelColor: AppColors.muted,
+                indicatorColor: AppColors.primary,
+                indicatorSize: TabBarIndicatorSize.label,
+                labelStyle: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14),
+                tabs: [Tab(text: 'Hitung stok'), Tab(text: 'Riwayat')],
+              ),
+            ),
+            body: TabBarView(children: [_adjustTab(), _historyTab()]),
           ),
-        ),
-        body: TabBarView(children: [_adjustTab(), _historyTab()]),
-      ),
-    );
+        ));
   }
 
   Widget _adjustTab() {
@@ -182,7 +213,8 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
         final products = state.products
             .where((p) => p.name.toLowerCase().contains(q))
             .toList()
-          ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+          ..sort(
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
@@ -221,7 +253,10 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.ink)),
                           ),
-                          Text('${p.stock} pcs',
+                          Text(
+                              p.trackStock
+                                  ? '${p.stock} pcs'
+                                  : 'Tidak dihitung',
                               style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.muted)),
@@ -264,8 +299,10 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
             return AppCard(
               padding: const EdgeInsets.all(14),
               child: Row(children: [
-                IconBox(up ? Icons.north_east_rounded : Icons.south_east_rounded,
-                    tone: up ? Tone.success : Tone.danger, size: 36),
+                IconBox(
+                    up ? Icons.north_east_rounded : Icons.south_east_rounded,
+                    tone: up ? Tone.success : Tone.danger,
+                    size: 36),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

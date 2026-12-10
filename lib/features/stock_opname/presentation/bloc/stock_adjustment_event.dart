@@ -9,9 +9,9 @@ abstract class StockAdjustmentEvent extends Equatable {
 
 class LoadStockAdjustments extends StockAdjustmentEvent {}
 
-class SaveStockAdjustment extends StockAdjustmentEvent {
-  final StockAdjustment adjustment;
-  const SaveStockAdjustment(this.adjustment);
+class CommitStockChange extends StockAdjustmentEvent {
+  final StockChangeRequest request;
+  const CommitStockChange(this.request);
   @override
-  List<Object> get props => [adjustment];
+  List<Object> get props => [request];
 }

@@ -33,9 +33,11 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
   void _submit(List<Product> products) {
     final code = _query.trim();
     if (code.isEmpty) return;
-    final match = products.where((p) => p.barcode == code).firstOrNull;
+    final match = products.where((p) => p.barcode == code).firstOrNull ??
+        products.where((p) => p.quantityForBarcode(code) != null).firstOrNull;
     if (match == null) return;
-    context.read<BillingBloc>().add(AddProductToCartEvent(match));
+    context.read<BillingBloc>().add(AddProductToCartEvent(match,
+        quantity: match.quantityForBarcode(code) ?? 1));
     _search.clear();
     setState(() => _query = '');
   }
@@ -203,13 +205,12 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
                 ],
               ),
             ),
-            if (p.hasPack)
+            if (p.units.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: OutlinedButton(
-                  onPressed: () => context
-                      .read<BillingBloc>()
-                      .add(AddProductToCartEvent(p, quantity: p.packSize)),
+                  onPressed: () => context.read<BillingBloc>().add(
+                      AddProductToCartEvent(p, quantity: p.units.first.size)),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 36),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -218,7 +219,7 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700),
                   ),
-                  child: Text('+1 ${p.packName}'),
+                  child: Text('+1 ${p.units.first.name}'),
                 ),
               ),
             AnimatedSwitcher(

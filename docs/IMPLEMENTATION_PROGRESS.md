@@ -50,5 +50,32 @@ Rules: `docs/DESIGN_SYSTEM.md`.
 - Screens were verified on rendered widgets in tests; the device check of this build is
   listed in TEST_REPORT.md.
 
-## Phases 3–5
-Not started. Waiting for review of Phase 2.
+## Phase 3 — Retail features: implemented, awaiting review
+
+| Item | Status | Where |
+|---|---|---|
+| 3.3 Stock ledger | Done — 8 movement types, written in the same journal record as the stock; idempotent ids; opening balance migration; "Riwayat stok" per product. Opname, Tambah stok, rusak/retur and product-form stock edits are now journaled (Phase 1 risk 1 closed) | `inventory/`, `stock_opname/data/…`, `product_repository_impl.dart` |
+| 3.4 Weighted average cost | Done — on barang masuk, whole rupiah; sale cost snapshots untouched | `purchase/domain/average_cost.dart` |
+| 3.5 Supplier master | Done — stable ids, name/phone/address/note/active, list + detail with purchase history; legacy names migrated, typed name kept; new name in barang masuk creates the supplier. Supplier debt not started (per plan) | `supplier/` |
+| 3.6 Kas harian | Done — buka/tutup kasir, saldo awal, kas masuk/keluar, pengeluaran dari laci, saldo seharusnya/aktual/selisih, frozen closing summary, share as text; QRIS/transfer excluded | `cash/`, docs/CASH_REGISTER.md |
+| 3.7 Restock advice | Done — perlu dibeli / paling laku / jarang laku, 30-day rule shown on screen | `inventory/domain/restock.dart` |
+| 3.1 Excel import | Done — template, .xlsx pick, header check, preview with row errors, explicit update switch, one journaled commit, summary | `product/domain/product_import.dart`, docs/PRODUCT_IMPORT.md |
+| 3.2 Multi-unit | Done — base unit name + any number of units with size, barcode, price; unit barcode scan; exact whole-rupiah line totals; legacy pack compatible. Weight products not supported (reason in INVENTORY.md) | `product/domain/entities/product.dart`, product form |
+| 3.8 Barcode catalog | Design only, nothing downloaded | docs/BARCODE_CATALOG.md |
+
+Data: new typeIds 10–13, boxes `stock_movements`, `suppliers`, `cash_sessions`, new
+fields appended (DATA_MIGRATION.md), backup v5 (v1–4 still restored). No destructive
+migration.
+
+### Open points after Phase 3
+1. Kasbon payments still have no payment method; the cash closing counts all as cash.
+2. Ledger order uses timestamps only (two changes in the same millisecond have no
+   fixed order).
+3. Supplier debt (hutang ke supplier) and purchase returns with refund not built.
+4. Excel import reads the first sheet of .xlsx only (no .xls/.csv).
+5. Device check: the build is installed and starts with existing data; the new screens
+   were checked on rendered widgets, not by hand on the phone.
+6. Money still stored as `double` (plan in DATA_MIGRATION.md).
+
+## Phases 4–5
+Not started. Waiting for review of Phase 3.

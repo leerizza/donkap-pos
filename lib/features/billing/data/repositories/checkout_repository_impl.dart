@@ -5,6 +5,8 @@ import '../../../../core/data/hive_database.dart';
 import '../../../../core/data/operation_journal.dart';
 import '../../../../core/error/failure.dart';
 import '../../../debt/data/models/debt_model.dart';
+import '../../../inventory/data/stock_ledger.dart';
+import '../../../inventory/domain/entities/stock_movement.dart';
 import '../../../product/data/models/product_model.dart';
 import '../../../product/domain/stock_rules.dart';
 import '../../../transaction/data/models/transaction_item_model.dart';
@@ -78,13 +80,25 @@ class CheckoutRepositoryImpl implements CheckoutRepository {
         final writes = <JournalWrite>[
           JournalWrite(HiveDatabase.transactionBoxName, tx.id, tx),
           for (final p in products.values)
-            if (p.trackStock)
+            if (p.trackStock) ...[
               JournalWrite(
                 HiveDatabase.productBoxName,
                 p.id,
                 ProductModel.fromEntity(
                     p.copyWith(stock: p.stock - qtyById[p.id]!)),
               ),
+              StockLedger.entry(
+                referenceId: tx.id,
+                productId: p.id,
+                productName: p.name,
+                type: StockMovementType.sale,
+                previousStock: p.stock,
+                resultingStock: p.stock - qtyById[p.id]!,
+                at: r.createdAt,
+                reason: tx.invoiceNumber,
+                unitCost: p.costPrice,
+              ),
+            ],
           if (r.paymentMethod == PaymentMethod.kasbon)
             JournalWrite(
               HiveDatabase.debtBoxName,

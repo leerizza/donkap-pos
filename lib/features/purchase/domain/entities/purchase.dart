@@ -31,7 +31,12 @@ class PurchaseItem extends Equatable {
 /// Stock bought from a supplier (barang masuk).
 class Purchase extends Equatable {
   final String id;
+  /// Supplier name as typed (kept for purchases made before the supplier
+  /// list existed).
   final String supplier;
+
+  /// Supplier record; empty when no supplier was given.
+  final String supplierId;
   final DateTime createdAt;
   final List<PurchaseItem> items;
   final String note;
@@ -39,6 +44,7 @@ class Purchase extends Equatable {
   const Purchase({
     required this.id,
     this.supplier = '',
+    this.supplierId = '',
     required this.createdAt,
     required this.items,
     this.note = '',
@@ -47,6 +53,16 @@ class Purchase extends Equatable {
   double get total => items.fold(0.0, (s, i) => s + i.total);
   int get itemCount => items.fold(0, (s, i) => s + i.quantity);
 
+  Purchase withSupplier(String id, String name) => Purchase(
+        id: this.id,
+        supplier: name,
+        supplierId: id,
+        createdAt: createdAt,
+        items: items,
+        note: note,
+      );
+
   @override
-  List<Object?> get props => [id, supplier, createdAt, items, note];
+  List<Object?> get props =>
+      [id, supplier, supplierId, createdAt, items, note];
 }

@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../core/data/hive_database.dart';
 import '../../data/stock_tracking_migration.dart';
+import '../../../stock_opname/domain/entities/stock_adjustment.dart';
+import '../../../stock_opname/presentation/bloc/stock_adjustment_bloc.dart';
 import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
 
@@ -29,6 +32,22 @@ class _ProductListPageState extends State<ProductListPage> {
       0;
   String? _category;
   String? _appliedFilterParam;
+  String? _pendingStockId;
+
+  void _onStockChange(BuildContext context, StockAdjustmentState state) {
+    if (state.operationId != _pendingStockId) return;
+    if (state.status == StockAdjustmentStatus.success) {
+      _pendingStockId = null;
+      context.read<ProductBloc>().add(LoadProducts());
+      final a = state.last!;
+      showAppSnack(context, 'Stok ${a.productName} jadi ${a.newStock}',
+          tone: Tone.success);
+    } else if (state.status == StockAdjustmentStatus.error) {
+      _pendingStockId = null;
+      showAppSnack(context, state.message ?? 'Gagal menyimpan',
+          tone: Tone.danger);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -78,7 +97,7 @@ class _ProductListPageState extends State<ProductListPage> {
                       fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               Text(
-                  '${AppFormatters.rupiah(p.price)} · Stok ${p.stock}'
+                  '${AppFormatters.rupiah(p.price)} · ${p.trackStock ? 'Stok ${p.stock}' : 'Stok tidak dihitung'}'
                   '${p.barcode.isNotEmpty ? ' · ${p.barcode}' : ''}',
                   style: const TextStyle(color: AppColors.muted)),
               const SizedBox(height: 16),
@@ -91,6 +110,15 @@ class _ProductListPageState extends State<ProductListPage> {
                   onTap: () {
                     Navigator.pop(sheetCtx);
                     _restock(p);
+                  },
+                ),
+                MenuTile(
+                  icon: Icons.history_rounded,
+                  title: 'Riwayat stok',
+                  subtitle: 'Semua barang masuk, keluar, dan penyesuaian',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    context.push('/products/history', extra: p);
                   },
                 ),
                 MenuTile(
@@ -165,9 +193,16 @@ class _ProductListPageState extends State<ProductListPage> {
       }),
     );
     if (amount != null && mounted) {
-      context
-          .read<ProductBloc>()
-          .add(UpdateProduct(p.copyWith(stock: p.stock + amount)));
+      final id = const Uuid().v4();
+      _pendingStockId = id;
+      context.read<StockAdjustmentBloc>().add(CommitStockChange(
+          StockChangeRequest(
+              operationId: id,
+              productId: p.id,
+              setCount: false,
+              quantity: amount,
+              reason: StockAdjustmentReason.restock,
+              at: DateTime.now())));
     }
   }
 
@@ -182,20 +217,22 @@ class _ProductListPageState extends State<ProductListPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Produk'),
-        actions: [
-          IconButton(
-            tooltip: 'Stock opname',
-            onPressed: () => context.push('/stock-opname'),
-            icon: const Icon(Icons.fact_check_outlined),
+    return BlocListener<StockAdjustmentBloc, StockAdjustmentState>(
+        listener: _onStockChange,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Produk'),
+            actions: [
+              IconButton(
+                tooltip: 'Stock opname',
+                onPressed: () => context.push('/stock-opname'),
+                icon: const Icon(Icons.fact_check_outlined),
+              ),
+              const SizedBox(width: 4),
+            ],
           ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      floatingActionButton:
-          context.select<ProductBloc, bool>((b) => b.state.products.isNotEmpty)
+          floatingActionButton: context
+                  .select<ProductBloc, bool>((b) => b.state.products.isNotEmpty)
               ? FloatingActionButton.extended(
                   heroTag: null,
                   onPressed: () => context.push('/products/add'),
@@ -203,175 +240,178 @@ class _ProductListPageState extends State<ProductListPage> {
                   label: const Text('Produk'),
                 )
               : null,
-      body: BlocConsumer<ProductBloc, ProductState>(
-        listenWhen: (p, c) => c.message != null && c.message != p.message,
-        listener: (context, state) {
-          if (state.status == ProductStatus.error) {
-            showAppSnack(context, state.message!, tone: Tone.danger);
-          } else if (state.status == ProductStatus.success) {
-            showAppSnack(context, state.message!, tone: Tone.success);
-          }
-        },
-        builder: (context, state) {
-          final products = state.products;
-          if (products.isEmpty) {
-            if (state.status == ProductStatus.loading ||
-                state.status == ProductStatus.initial) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            return EmptyState(
-              icon: Icons.inventory_2_outlined,
-              title: 'Belum ada produk',
-              message:
-                  'Tambahkan barang dagangan agar bisa di-scan saat transaksi.',
-              action: FilledButton.icon(
-                onPressed: () => context.push('/products/add'),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Tambah produk pertama'),
-              ),
-            );
-          }
-
-          final lowCount = products.where((p) => p.isLowStock).length;
-          final untrackedCount = products.where((p) => !p.trackStock).length;
-          final categories = products
-              .map((p) => p.category)
-              .where((c) => c.isNotEmpty)
-              .toSet()
-              .toList()
-            ..sort();
-          final q = _query.toLowerCase();
-          final filtered = products.where((p) {
-            if (_lowOnly && !p.isLowStock) {
-              return false;
-            }
-            if (_untrackedOnly && p.trackStock) return false;
-            if (_category != null && p.category != _category) return false;
-            return q.isEmpty ||
-                p.name.toLowerCase().contains(q) ||
-                p.barcode.toLowerCase().contains(q);
-          }).toList()
-            ..sort((a, b) {
-              if (_lowOnly) return a.stock.compareTo(b.stock);
-              return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-            });
-
-          return Column(
-            children: [
-              if (_migrationNotice && untrackedCount > 0)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: InfoBanner(
-                    icon: Icons.inventory_2_outlined,
-                    tone: Tone.info,
-                    message:
-                        '$untrackedCount produk lama berstok 0 kini tidak dihitung stoknya. Periksa, lalu nyalakan "Hitung stok" bila perlu.',
-                    actionLabel: 'Lihat',
-                    onTap: () => setState(() => _untrackedOnly = true),
-                    onClose: () {
-                      HiveDatabase.settingsBox
-                          .delete(StockTrackingMigration.untrackedCountKey);
-                      setState(() => _migrationNotice = false);
-                    },
+          body: BlocConsumer<ProductBloc, ProductState>(
+            listenWhen: (p, c) => c.message != null && c.message != p.message,
+            listener: (context, state) {
+              if (state.status == ProductStatus.error) {
+                showAppSnack(context, state.message!, tone: Tone.danger);
+              } else if (state.status == ProductStatus.success) {
+                showAppSnack(context, state.message!, tone: Tone.success);
+              }
+            },
+            builder: (context, state) {
+              final products = state.products;
+              if (products.isEmpty) {
+                if (state.status == ProductStatus.loading ||
+                    state.status == ProductStatus.initial) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                return EmptyState(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Belum ada produk',
+                  message:
+                      'Tambahkan barang dagangan agar bisa di-scan saat transaksi.',
+                  action: FilledButton.icon(
+                    onPressed: () => context.push('/products/add'),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Tambah produk pertama'),
                   ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: TextField(
-                  controller: _searchCtrl,
-                  onChanged: (v) => setState(() => _query = v),
-                  decoration: InputDecoration(
-                    hintText: 'Cari nama atau barcode',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: IconButton(
-                      tooltip: 'Scan barcode',
-                      onPressed: _scan,
-                      icon: const Icon(Icons.qr_code_scanner_rounded,
-                          color: AppColors.primary),
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 50,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  children: [
-                    if (lowCount > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          avatar: Icon(Icons.warning_amber_rounded,
-                              size: 16,
-                              color: _lowOnly
-                                  ? AppColors.warning
-                                  : AppColors.muted),
-                          label: Text('Stok menipis ($lowCount)'),
-                          selected: _lowOnly,
-                          selectedColor: AppColors.warningSoft,
-                          side: BorderSide(
-                              color: _lowOnly
-                                  ? AppColors.warning
-                                  : AppColors.border),
-                          onSelected: (v) => setState(() => _lowOnly = v),
-                        ),
-                      ),
-                    if (untrackedCount > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: Text('Stok tidak dihitung ($untrackedCount)'),
-                          selected: _untrackedOnly,
-                          onSelected: (v) => setState(() => _untrackedOnly = v),
-                        ),
-                      ),
+                );
+              }
+
+              final lowCount = products.where((p) => p.isLowStock).length;
+              final untrackedCount =
+                  products.where((p) => !p.trackStock).length;
+              final categories = products
+                  .map((p) => p.category)
+                  .where((c) => c.isNotEmpty)
+                  .toSet()
+                  .toList()
+                ..sort();
+              final q = _query.toLowerCase();
+              final filtered = products.where((p) {
+                if (_lowOnly && !p.isLowStock) {
+                  return false;
+                }
+                if (_untrackedOnly && p.trackStock) return false;
+                if (_category != null && p.category != _category) return false;
+                return q.isEmpty ||
+                    p.name.toLowerCase().contains(q) ||
+                    p.barcode.toLowerCase().contains(q);
+              }).toList()
+                ..sort((a, b) {
+                  if (_lowOnly) return a.stock.compareTo(b.stock);
+                  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+                });
+
+              return Column(
+                children: [
+                  if (_migrationNotice && untrackedCount > 0)
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text('Semua (${products.length})'),
-                        selected: _category == null,
-                        onSelected: (_) => setState(() => _category = null),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: InfoBanner(
+                        icon: Icons.inventory_2_outlined,
+                        tone: Tone.info,
+                        message:
+                            '$untrackedCount produk lama berstok 0 kini tidak dihitung stoknya. Periksa, lalu nyalakan "Hitung stok" bila perlu.',
+                        actionLabel: 'Lihat',
+                        onTap: () => setState(() => _untrackedOnly = true),
+                        onClose: () {
+                          HiveDatabase.settingsBox
+                              .delete(StockTrackingMigration.untrackedCountKey);
+                          setState(() => _migrationNotice = false);
+                        },
                       ),
                     ),
-                    for (final c in categories)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(c),
-                          selected: _category == c,
-                          onSelected: (_) => setState(
-                              () => _category = _category == c ? null : c),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: TextField(
+                      controller: _searchCtrl,
+                      onChanged: (v) => setState(() => _query = v),
+                      decoration: InputDecoration(
+                        hintText: 'Cari nama atau barcode',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: IconButton(
+                          tooltip: 'Scan barcode',
+                          onPressed: _scan,
+                          icon: const Icon(Icons.qr_code_scanner_rounded,
+                              color: AppColors.primary),
                         ),
                       ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: filtered.isEmpty
-                    ? const EmptyState(
-                        icon: Icons.search_off_rounded,
-                        title: 'Tidak ada yang cocok',
-                        message: 'Ubah kata kunci atau filter.',
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.only(top: 4, bottom: 96),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, __) => const ColoredBox(
-                            color: AppColors.surface,
-                            child: Divider(indent: 16)),
-                        itemBuilder: (_, i) => _ProductCard(
-                          product: filtered[i],
-                          onTap: () => _openActions(filtered[i]),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 50,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      children: [
+                        if (lowCount > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: FilterChip(
+                              avatar: Icon(Icons.warning_amber_rounded,
+                                  size: 16,
+                                  color: _lowOnly
+                                      ? AppColors.warning
+                                      : AppColors.muted),
+                              label: Text('Stok menipis ($lowCount)'),
+                              selected: _lowOnly,
+                              selectedColor: AppColors.warningSoft,
+                              side: BorderSide(
+                                  color: _lowOnly
+                                      ? AppColors.warning
+                                      : AppColors.border),
+                              onSelected: (v) => setState(() => _lowOnly = v),
+                            ),
+                          ),
+                        if (untrackedCount > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: FilterChip(
+                              label:
+                                  Text('Stok tidak dihitung ($untrackedCount)'),
+                              selected: _untrackedOnly,
+                              onSelected: (v) =>
+                                  setState(() => _untrackedOnly = v),
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text('Semua (${products.length})'),
+                            selected: _category == null,
+                            onSelected: (_) => setState(() => _category = null),
+                          ),
                         ),
-                      ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
+                        for (final c in categories)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(c),
+                              selected: _category == c,
+                              onSelected: (_) => setState(
+                                  () => _category = _category == c ? null : c),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? const EmptyState(
+                            icon: Icons.search_off_rounded,
+                            title: 'Tidak ada yang cocok',
+                            message: 'Ubah kata kunci atau filter.',
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.only(top: 4, bottom: 96),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, __) => const ColoredBox(
+                                color: AppColors.surface,
+                                child: Divider(indent: 16)),
+                            itemBuilder: (_, i) => _ProductCard(
+                              product: filtered[i],
+                              onTap: () => _openActions(filtered[i]),
+                            ),
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ));
   }
 }
 
