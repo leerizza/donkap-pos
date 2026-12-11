@@ -15,6 +15,7 @@ import 'features/supplier/presentation/bloc/supplier_bloc.dart';
 import 'features/cash/presentation/bloc/cash_bloc.dart';
 import 'core/service_locator.dart' as di;
 import 'core/theme/app_theme.dart';
+import 'core/widgets/startup_error_app.dart';
 import 'features/billing/presentation/bloc/billing_bloc.dart';
 import 'features/debt/presentation/bloc/debt_bloc.dart';
 import 'features/expense/presentation/bloc/expense_bloc.dart';
@@ -30,15 +31,21 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await initializeDateFormatting('id_ID');
-  await HiveDatabase.init();
-  await di.init();
-  // Order matters: finish an interrupted restore, then interrupted
-  // sales/voids/purchases, then migrate legacy products.
-  await BackupService.recoverInterruptedRestore();
-  await di.sl<OperationJournal>().recover();
-  await StockTrackingMigration.run();
-  await StockLedgerMigration.run(di.sl<OperationJournal>());
-  await SupplierMigration.run(di.sl<OperationJournal>());
+  try {
+    await HiveDatabase.init();
+    await di.init();
+    // Order matters: finish an interrupted restore, then interrupted
+    // sales/voids/purchases, then migrate legacy products.
+    await BackupService.recoverInterruptedRestore();
+    await di.sl<OperationJournal>().recover();
+    await StockTrackingMigration.run();
+    await StockLedgerMigration.run(di.sl<OperationJournal>());
+    await SupplierMigration.run(di.sl<OperationJournal>());
+  } catch (e, st) {
+    debugPrintStack(stackTrace: st, label: '$e');
+    runApp(StartupErrorApp(error: e));
+    return;
+  }
   runApp(const MyApp());
 }
 
