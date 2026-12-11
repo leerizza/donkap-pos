@@ -202,8 +202,21 @@ class BackupService {
     await HiveDatabase.stockMovementBox.clear();
     await HiveDatabase.stockMovementBox
         .putAll({for (final m in d.movements) m.id: m});
-    if (d.invoiceCounter != null) {
-      await HiveDatabase.settingsBox.put('invoice_counter', d.invoiceCounter);
+    await HiveDatabase.settingsBox.put('invoice_counter', invoiceCounterFor(d));
+  }
+
+  static final _invoicePattern = RegExp(r'^INV-(\d+)$');
+
+  /// Never below the highest restored INV number: backups from before the
+  /// counter was saved would otherwise restart at INV-0001 and repeat
+  /// invoice numbers.
+  static int invoiceCounterFor(BackupData d) {
+    var counter = d.invoiceCounter ?? 0;
+    for (final t in d.transactions) {
+      final m = _invoicePattern.firstMatch(t.invoiceNumberRaw ?? '');
+      final n = m == null ? null : int.tryParse(m.group(1)!);
+      if (n != null && n > counter) counter = n;
     }
+    return counter;
   }
 }

@@ -7,6 +7,7 @@ import 'package:billing_app/core/data/operation_journal.dart';
 import 'package:billing_app/core/utils/backup_service.dart';
 import 'package:billing_app/features/product/data/models/product_model.dart';
 import 'package:billing_app/features/product/data/stock_tracking_migration.dart';
+import 'package:billing_app/features/transaction/data/models/transaction_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/temp_hive.dart';
@@ -136,11 +137,41 @@ void main() {
       expect(HiveDatabase.settingsBox.get('invoice_counter'), 12);
     });
 
+    test('backup tanpa penghitung invoice: lanjut dari INV tertinggi',
+        () async {
+      final json = jsonEncode(BackupCodec.encode(BackupData(transactions: [
+        for (final n in [3, 41, 7])
+          TransactionModel(
+              id: 't$n',
+              createdAtMs: n,
+              itemModels: const [],
+              totalAmount: 1000,
+              invoiceNumberRaw: 'INV-${n.toString().padLeft(4, '0')}'),
+        TransactionModel(
+            id: 'lama', createdAtMs: 1, itemModels: const [], totalAmount: 1),
+      ])));
+      expect(await service.restoreFromJson(json), 'ok');
+      expect(HiveDatabase.settingsBox.get('invoice_counter'), 41);
+    });
+
+    test('penghitung di backup tidak diturunkan oleh nomor transaksi', () {
+      expect(
+          BackupService.invoiceCounterFor(
+              BackupData(invoiceCounter: 50, transactions: [
+            TransactionModel(
+                id: 'a',
+                createdAtMs: 1,
+                itemModels: const [],
+                totalAmount: 1,
+                invoiceNumberRaw: 'INV-0009'),
+          ])),
+          50);
+    });
+
     test('penulisan gagal di tengah: data lama dikembalikan', () async {
       await seed();
       final incoming = jsonEncode(BackupCodec.encode(BackupData(products: [
-        ProductModel(
-            id: 'z', name: 'Baru', barcode: '', price: 1, stock: 1),
+        ProductModel(id: 'z', name: 'Baru', barcode: '', price: 1, stock: 1),
       ])));
       final msg = await service.restoreFromJson(incoming, replace: (d) async {
         await HiveDatabase.productBox.clear();
