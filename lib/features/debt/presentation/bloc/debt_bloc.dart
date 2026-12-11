@@ -1,7 +1,6 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../core/error/failure.dart';
 import '../../../../core/usecase/usecase.dart';
@@ -13,12 +12,14 @@ part 'debt_state.dart';
 
 class DebtBloc extends Bloc<DebtEvent, DebtState> {
   final GetDebtsUseCase getDebtsUseCase;
-  final SaveDebtsUseCase saveDebtsUseCase;
+  final AddDebtUseCase addDebtUseCase;
+  final PayDebtUseCase payDebtUseCase;
   final CancelDebtUseCase cancelDebtUseCase;
 
   DebtBloc({
     required this.getDebtsUseCase,
-    required this.saveDebtsUseCase,
+    required this.addDebtUseCase,
+    required this.payDebtUseCase,
     required this.cancelDebtUseCase,
   }) : super(const DebtState()) {
     on<LoadDebts>(_onLoad);
@@ -36,21 +37,16 @@ class DebtBloc extends Bloc<DebtEvent, DebtState> {
   }
 
   Future<void> _onAdd(AddDebt event, Emitter<DebtState> emit) async {
-    await _commit(saveDebtsUseCase([event.debt]), emit, 'Kasbon dicatat');
+    await _commit(addDebtUseCase(event.debt), emit, 'Kasbon dicatat');
   }
 
   /// Applies a payment to the customer's oldest unpaid entries first.
   Future<void> _onPay(PayCustomerDebt event, Emitter<DebtState> emit) async {
-    final updated = CustomerDebt.allocatePayment(
-      state.debts,
-      customerName: event.customerName,
-      amount: event.amount,
-      paidAt: DateTime.now(),
-      newId: () => const Uuid().v4(),
-      note: event.note,
-    );
-    if (updated.isEmpty) return;
-    await _commit(saveDebtsUseCase(updated), emit, 'Pembayaran dicatat');
+    await _commit(
+        payDebtUseCase(DebtPaymentParams(event.customerName, event.amount,
+            note: event.note)),
+        emit,
+        'Pembayaran dicatat');
   }
 
   Future<void> _onCancel(CancelDebt event, Emitter<DebtState> emit) async {

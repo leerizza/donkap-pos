@@ -136,16 +136,18 @@ Future<void> init() async {
   sl.registerFactory(
     () => DebtBloc(
       getDebtsUseCase: sl(),
-      saveDebtsUseCase: sl(),
+      addDebtUseCase: sl(),
+      payDebtUseCase: sl(),
       cancelDebtUseCase: sl(),
     ),
   );
 
   sl.registerLazySingleton(() => GetDebtsUseCase(sl()));
-  sl.registerLazySingleton(() => SaveDebtsUseCase(sl()));
+  sl.registerLazySingleton(() => AddDebtUseCase(sl()));
+  sl.registerLazySingleton(() => PayDebtUseCase(sl()));
   sl.registerLazySingleton(() => CancelDebtUseCase(sl()));
 
-  sl.registerLazySingleton<DebtRepository>(() => DebtRepositoryImpl());
+  sl.registerLazySingleton<DebtRepository>(() => DebtRepositoryImpl(sl()));
 
   // Features - Barang masuk
   sl.registerFactory(
