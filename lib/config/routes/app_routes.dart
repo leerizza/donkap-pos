@@ -15,6 +15,7 @@ import '../../features/expense/presentation/pages/expense_page.dart';
 import '../../features/inventory/presentation/pages/stock_history_page.dart';
 import '../../features/supplier/presentation/pages/supplier_pages.dart';
 import '../../features/cash/presentation/pages/cash_page.dart';
+import '../../features/product/data/catalog/barcode_lookup.dart';
 import '../../features/product/data/import/product_import_service.dart';
 import '../../features/product/presentation/pages/product_import_page.dart';
 import '../../features/inventory/presentation/pages/restock_page.dart';
@@ -52,8 +53,9 @@ final router = GoRouter(
               GoRoute(
                 path: 'add',
                 parentNavigatorKey: _rootKey,
-                builder: (_, state) =>
-                    ProductFormPage(initialBarcode: state.extra as String?),
+                builder: (_, state) => ProductFormPage(
+                    initialBarcode: state.extra as String?,
+                    lookup: sl<BarcodeLookup>()),
               ),
               GoRoute(
                 path: 'edit/:id',

@@ -1,7 +1,28 @@
-# Shared barcode catalog — design only (Phase 3.8)
+# Barcode catalog (Phase 3.8)
 
 Goal: when a shop scans an unknown barcode, suggest a product name (and maybe a
-category) so typing is faster. **Nothing here is implemented or downloaded.**
+category) so typing is faster.
+
+## Implemented: Open Food Facts lookup (approved by the owner, 2026-12-11)
+
+`BarcodeLookup` (`product/data/catalog/barcode_lookup.dart`):
+- only in "Tambah produk" with a barcode (from "Daftarkan", scan or typed); shows
+  "Saran nama dari Open Food Facts" with a **Pakai** button — never fills fields by
+  itself, never sets price or stock;
+- sends only the barcode (`GET world.openfoodfacts.org/api/v2/product/<code>.json`,
+  fields name/brand/quantity/categories), no shop or sales data;
+- caches found and not-found results 30 days in `settings` (`off:<code>`); offline
+  errors are not cached; works fully offline otherwise;
+- switch "Cari nama produk online" in Lainnya (on by default);
+- Android 6 does not trust Let's Encrypt ISRG Root X1: the official root
+  (`assets/certs/isrg_root_x1.pem`, SHA-256 96:BC:EC:…:08:C6, valid to 2035) is added
+  to this HTTP client only;
+- data licence ODbL: attribution shown with each suggestion.
+
+The repo `ariph007/api-product-indonesia` was checked and rejected: its server domain
+no longer exists, the repo holds no data, has no licence, and its prices are random.
+
+## Original design notes
 
 ## What exists now
 Lookup is local only: `Product.barcode` and unit barcodes in the shop's own Hive

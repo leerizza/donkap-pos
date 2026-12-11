@@ -8,6 +8,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_constants.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../data/catalog/barcode_lookup.dart';
 import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
 
@@ -16,7 +17,11 @@ class ProductFormPage extends StatefulWidget {
   final Product? product;
   final String? initialBarcode;
 
-  const ProductFormPage({super.key, this.product, this.initialBarcode});
+  /// Suggests a name for an unknown barcode (new products only).
+  final BarcodeLookup? lookup;
+
+  const ProductFormPage(
+      {super.key, this.product, this.initialBarcode, this.lookup});
 
   @override
   State<ProductFormPage> createState() => _ProductFormPageState();
@@ -98,7 +103,49 @@ class _ProductFormPageState extends State<ProductFormPage> {
 
   Future<void> _scan() async {
     final code = await context.push<String>('/scanner');
-    if (code != null && code.isNotEmpty) setState(() => _barcode.text = code);
+    if (code != null && code.isNotEmpty) {
+      setState(() => _barcode.text = code);
+      _suggestFor(code);
+    }
+  }
+
+  BarcodeSuggestion? _suggestion;
+  bool _looking = false;
+  String _lookedUp = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final code = widget.initialBarcode;
+    if (code != null && code.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _suggestFor(code));
+    }
+  }
+
+  Future<void> _suggestFor(String code) async {
+    final lookup = widget.lookup;
+    code = code.trim();
+    if (lookup == null || _isEdit || code == _lookedUp) return;
+    _lookedUp = code;
+    setState(() {
+      _looking = true;
+      _suggestion = null;
+    });
+    final s = await lookup.lookup(code);
+    if (!mounted || _barcode.text.trim() != code) return;
+    setState(() {
+      _looking = false;
+      _suggestion = s;
+    });
+  }
+
+  void _useSuggestion() {
+    final s = _suggestion!;
+    setState(() {
+      _name.text = s.name;
+      if (_category.isEmpty && s.category.isNotEmpty) _category = s.category;
+      _suggestion = null;
+    });
   }
 
   /// Sales may have changed stock while this form was open: keep the
@@ -214,7 +261,43 @@ class _ProductFormPageState extends State<ProductFormPage> {
                           color: AppColors.primary),
                     ),
                   ),
+                  onFieldSubmitted: _suggestFor,
+                  onTapOutside: (_) {
+                    if (_barcode.text.trim().isNotEmpty) {
+                      _suggestFor(_barcode.text);
+                    }
+                  },
                 ),
+                if (_looking)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Mencari nama produk…',
+                        style:
+                            TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                  )
+                else if (_suggestion != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(_suggestion!.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.ink)),
+                            Text('Saran nama dari ${_suggestion!.source}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: AppColors.muted)),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                          onPressed: _useSuggestion,
+                          child: const Text('Pakai')),
+                    ]),
+                  ),
                 const SizedBox(height: 16),
                 const FieldLabel('Kategori'),
                 Wrap(

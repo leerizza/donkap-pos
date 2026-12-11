@@ -59,7 +59,8 @@ class PrinterBloc extends Bloc<PrinterEvent, PrinterState> {
       if (!connected) {
         emit(state.copyWith(
           status: PrinterStatus.scanFailure,
-          errorMessage: 'Tidak bisa terhubung ke printer. Pastikan printer menyala.',
+          errorMessage:
+              'Tidak bisa terhubung ke printer. Pastikan printer menyala.',
           devices: devices,
         ));
       }

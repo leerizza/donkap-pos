@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../product/data/catalog/barcode_lookup.dart';
 import '../../../expense/presentation/bloc/expense_bloc.dart';
 import '../../../purchase/presentation/bloc/purchase_bloc.dart';
 
@@ -48,7 +49,12 @@ class _MorePageState extends State<MorePage> {
         destructive: true);
     if (!ok) return;
     setState(() => _restoring = true);
-    final result = await _backup.importBackup();
+    String result;
+    try {
+      result = await _backup.importBackup();
+    } catch (e) {
+      result = 'Pemulihan gagal: $e';
+    }
     if (!mounted) return;
     setState(() => _restoring = false);
     if (result == 'ok') {
@@ -225,6 +231,19 @@ class _MorePageState extends State<MorePage> {
               subtitle: 'Ambil data dari file backup',
               trailing: _restoring ? const _Spinner() : null,
               onTap: _restoring ? null : _import,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.travel_explore_rounded,
+                  color: AppColors.body),
+              title: const Text('Cari nama produk online',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text(
+                  'Saat daftar barcode baru, hanya nomor barcode dikirim ke Open Food Facts'),
+              value: BarcodeLookup.enabled,
+              onChanged: (v) async {
+                await BarcodeLookup.setEnabled(v);
+                setState(() {});
+              },
             ),
           ]),
           const SizedBox(height: 28),

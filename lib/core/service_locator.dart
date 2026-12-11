@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import '../../features/cash/data/repositories/cash_repository.dart';
+import '../../features/product/data/catalog/barcode_lookup.dart';
 import '../../features/product/data/import/product_import_service.dart';
 import '../../features/cash/presentation/bloc/cash_bloc.dart';
 import '../../features/supplier/data/repositories/supplier_repository.dart';
@@ -158,6 +159,7 @@ Future<void> init() async {
   sl.registerLazySingleton(() => SupplierRepository());
   sl.registerLazySingleton(() => CashRepository());
   sl.registerLazySingleton(() => ProductImportService(sl()));
+  sl.registerLazySingleton(() => BarcodeLookup());
   sl.registerFactory(() => CashBloc(sl()));
   sl.registerFactory(() => SupplierBloc(sl()));
   sl.registerFactory(() => ExpenseBloc(
