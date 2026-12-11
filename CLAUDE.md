@@ -39,7 +39,7 @@ Each feature: `domain/` (entities, repos, usecases) → `data/` (models, repo_im
 - No comments unless the WHY is non-obvious
 - No error handling for impossible scenarios
 - Stock: never clamp to hide an invalid deduction. Tracked products (`Product.trackStock`) reject overselling via `StockRules.sellProblem`; untracked products are not checked or deducted. (Replaces the old "always clamp" rule — clamping silently hid oversells.)
-- Sales, voids and purchases go through the journaled repositories (`CheckoutRepository.commitSale`, `VoidSaleRepository.voidSale`, `PurchaseRepository.commitPurchase`). Never write stock/transactions/kasbon for these flows from widgets or by dispatching several bloc events; show success only after the repository returns. See docs/TRANSACTION_INTEGRITY.md
+- Sales, voids, purchases and kasbon payments go through the journaled repositories (`CheckoutRepository.commitSale`, `VoidSaleRepository.voidSale`, `PurchaseRepository.commitPurchase`, `DebtRepository.payCustomerDebt`). Never write stock/transactions/kasbon for these flows from widgets or by dispatching several bloc events; show success only after the repository returns. See docs/TRANSACTION_INTEGRITY.md
 - Any new operation touching more than one box: compute absolute final values, then `OperationJournal.commit` inside `journal.run`
 - Never delete sales or kasbon payment history; cancel with `voidedAt` / `cancelledAt`
 - Currency display: `AppFormatters.rupiah(x)` (id_ID, no decimals) — never `toStringAsFixed(2)` for display
