@@ -199,5 +199,22 @@ void main() {
       expect(
           HiveDatabase.settingsBox.get(BackupService.restoreFlagKey), isNull);
     });
+
+    test('salinan pengaman hilang: ditandai belum lengkap sampai dipulihkan',
+        () async {
+      await seed();
+      final json = BackupService.encodeCurrent();
+      await HiveDatabase.settingsBox.put(
+          BackupService.restoreFlagKey, '${db.dir.path}/tidak_ada.json');
+      await db.restart();
+
+      expect(await BackupService.recoverInterruptedRestore(), isTrue);
+      expect(BackupService.restoreIncomplete, isTrue);
+      expect(
+          HiveDatabase.settingsBox.get(BackupService.restoreFlagKey), isNull);
+
+      expect(await service.restoreFromJson(json), 'ok');
+      expect(BackupService.restoreIncomplete, isFalse);
+    });
   });
 }
