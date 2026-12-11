@@ -206,6 +206,17 @@ class _MorePageState extends State<MorePage> {
                 ? 'Belum pernah backup'
                 : 'Backup terakhir ${AppFormatters.dayLabel(lastBackup).toLowerCase()}',
           ),
+          if (BackupService.restoreIncomplete) ...[
+            InfoBanner(
+              icon: Icons.warning_amber_rounded,
+              tone: Tone.danger,
+              message:
+                  'Pemulihan data terakhir terputus dan data sebelumnya tidak bisa dikembalikan. Data mungkin tidak lengkap: pulihkan lagi dari file backup.',
+              actionLabel: 'Pulihkan',
+              onTap: _restoring ? null : _import,
+            ),
+            const SizedBox(height: 10),
+          ],
           if (BackupService.isBackupDue) ...[
             const InfoBanner(
               icon: Icons.shield_outlined,

@@ -30,15 +30,15 @@ class VoidSaleRepositoryImpl implements VoidSaleRepository {
               ValidationFailure('Transaksi ini sudah dibatalkan sebelumnya.'));
         }
 
-        // Stock goes back only where the sale took it. Legacy sales (null)
-        // deducted whenever the product existed; restore those if the
-        // product is tracked now.
+        // Stock goes back only where the sale took it, and only to products
+        // still tracked: an untracked product's stock figure is not counted
+        // (tracking again starts from a new opening balance). Legacy sales
+        // (null) deducted whenever the product existed.
         final restored = <String, int>{};
         for (final item in tx.items) {
           final product = HiveDatabase.productBox.get(item.productId);
-          if (product == null) continue;
-          final deducted = item.stockDeducted ?? product.trackStock;
-          if (!deducted) continue;
+          if (product == null || !product.trackStock) continue;
+          if (item.stockDeducted == false) continue;
           restored.update(item.productId, (q) => q + item.quantity,
               ifAbsent: () => item.quantity);
         }

@@ -20,6 +20,7 @@ class BackupService {
   static const String _shopKey = 'shop_details';
   static const String _lastBackupKey = 'last_backup_ms';
   static const String restoreFlagKey = 'restore_in_progress';
+  static const String restoreIncompleteKey = 'restore_incomplete';
   static const int reminderDays = 7;
 
   /// Where pre-restore safety copies are kept. Replaced in tests.
@@ -28,6 +29,11 @@ class BackupService {
 
   final OperationJournal? journal;
   BackupService({this.journal});
+
+  /// A restore was interrupted and its safety copy was gone, so the data
+  /// may be half-restored. Cleared by the next successful restore.
+  static bool get restoreIncomplete =>
+      HiveDatabase.settingsBox.get(restoreIncompleteKey) == true;
 
   static DateTime? get lastBackupAt {
     final ms = HiveDatabase.settingsBox.get(_lastBackupKey) as int?;
@@ -125,6 +131,7 @@ class BackupService {
         return 'Pemulihan gagal, data lama dikembalikan. ($e)';
       }
       await HiveDatabase.settingsBox.delete(restoreFlagKey);
+      await HiveDatabase.settingsBox.delete(restoreIncompleteKey);
       return 'ok';
     }
 
@@ -153,6 +160,8 @@ class BackupService {
     final file = File(path);
     if (await file.exists()) {
       await replaceAll(BackupCodec.decode(await file.readAsString()));
+    } else {
+      await HiveDatabase.settingsBox.put(restoreIncompleteKey, true);
     }
     await HiveDatabase.settingsBox.delete(restoreFlagKey);
     return true;
@@ -202,8 +211,21 @@ class BackupService {
     await HiveDatabase.stockMovementBox.clear();
     await HiveDatabase.stockMovementBox
         .putAll({for (final m in d.movements) m.id: m});
-    if (d.invoiceCounter != null) {
-      await HiveDatabase.settingsBox.put('invoice_counter', d.invoiceCounter);
+    await HiveDatabase.settingsBox.put('invoice_counter', invoiceCounterFor(d));
+  }
+
+  static final _invoicePattern = RegExp(r'^INV-(\d+)$');
+
+  /// Never below the highest restored INV number: backups from before the
+  /// counter was saved would otherwise restart at INV-0001 and repeat
+  /// invoice numbers.
+  static int invoiceCounterFor(BackupData d) {
+    var counter = d.invoiceCounter ?? 0;
+    for (final t in d.transactions) {
+      final m = _invoicePattern.firstMatch(t.invoiceNumberRaw ?? '');
+      final n = m == null ? null : int.tryParse(m.group(1)!);
+      if (n != null && n > counter) counter = n;
     }
+    return counter;
   }
 }

@@ -3,6 +3,7 @@ import 'package:billing_app/core/data/operation_journal.dart';
 import 'package:billing_app/features/billing/data/repositories/checkout_repository_impl.dart';
 import 'package:billing_app/features/billing/domain/entities/checkout_request.dart';
 import 'package:billing_app/features/debt/data/models/debt_model.dart';
+import 'package:billing_app/features/product/data/models/product_model.dart';
 import 'package:billing_app/features/purchase/data/repositories/purchase_repository_impl.dart';
 import 'package:billing_app/features/purchase/domain/entities/purchase.dart';
 import 'package:billing_app/features/transaction/data/models/transaction_item_model.dart';
@@ -109,6 +110,20 @@ void main() {
       await sell('t1', 3);
       await voids.voidSale('t1', 'Salah input');
       expect(stockOf('a'), 0);
+    });
+
+    test('produk berhenti dihitung setelah dijual: stok & riwayat tidak diubah',
+        () async {
+      final p = await TempHive.product('a', stock: 10);
+      await sell('t1', 4);
+      await HiveDatabase.productBox.put('a',
+          ProductModel.fromEntity(p.copyWith(stock: 6, trackStock: false)));
+      final movements = HiveDatabase.stockMovementBox.length;
+      final r = await voids.voidSale('t1', 'Salah input');
+      expect(r.getOrElse((f) => fail(f.message)).restoredStock, isEmpty);
+      expect(stockOf('a'), 6);
+      expect(HiveDatabase.stockMovementBox.length, movements);
+      expect(HiveDatabase.transactionBox.get('t1')!.isVoided, isTrue);
     });
   });
 
