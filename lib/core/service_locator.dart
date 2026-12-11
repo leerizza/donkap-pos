@@ -137,13 +137,13 @@ Future<void> init() async {
     () => DebtBloc(
       getDebtsUseCase: sl(),
       saveDebtsUseCase: sl(),
-      deleteDebtsUseCase: sl(),
+      cancelDebtUseCase: sl(),
     ),
   );
 
   sl.registerLazySingleton(() => GetDebtsUseCase(sl()));
   sl.registerLazySingleton(() => SaveDebtsUseCase(sl()));
-  sl.registerLazySingleton(() => DeleteDebtsUseCase(sl()));
+  sl.registerLazySingleton(() => CancelDebtUseCase(sl()));
 
   sl.registerLazySingleton<DebtRepository>(() => DebtRepositoryImpl());
 

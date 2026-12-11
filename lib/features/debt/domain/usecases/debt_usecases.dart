@@ -22,11 +22,11 @@ class SaveDebtsUseCase implements UseCase<void, List<Debt>> {
       repository.saveDebts(params);
 }
 
-class DeleteDebtsUseCase implements UseCase<void, List<String>> {
+class CancelDebtUseCase implements UseCase<void, String> {
   final DebtRepository repository;
-  DeleteDebtsUseCase(this.repository);
+  CancelDebtUseCase(this.repository);
 
   @override
-  Future<Either<Failure, void>> call(List<String> params) =>
-      repository.deleteDebts(params);
+  Future<Either<Failure, void>> call(String id) =>
+      repository.cancelManualDebt(id, DateTime.now());
 }

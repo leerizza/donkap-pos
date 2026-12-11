@@ -28,9 +28,27 @@ class DebtRepositoryImpl implements DebtRepository {
   }
 
   @override
-  Future<Either<Failure, void>> deleteDebts(List<String> ids) async {
+  Future<Either<Failure, void>> cancelManualDebt(String id, DateTime at) async {
     try {
-      await HiveDatabase.debtBox.deleteAll(ids);
+      final d = HiveDatabase.debtBox.get(id);
+      if (d == null) {
+        return const Left(ValidationFailure('Kasbon tidak ditemukan.'));
+      }
+      if (d.isCancelled) {
+        return const Left(ValidationFailure('Kasbon ini sudah dibatalkan.'));
+      }
+      if (d.transactionId.isNotEmpty) {
+        return const Left(ValidationFailure(
+            'Kasbon dari penjualan dibatalkan lewat batal transaksi.'));
+      }
+      // Payments already count in kas harian and the report; cancelling
+      // would rewrite closed shifts.
+      if (d.payments.isNotEmpty) {
+        return const Left(ValidationFailure(
+            'Kasbon yang sudah dicicil tidak bisa dibatalkan.'));
+      }
+      await HiveDatabase.debtBox
+          .put(id, DebtModel.fromEntity(d.copyWith(cancelledAt: at)));
       return const Right(null);
     } catch (e) {
       return Left(CacheFailure(e.toString()));

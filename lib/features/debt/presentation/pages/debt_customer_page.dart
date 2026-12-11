@@ -27,14 +27,19 @@ class DebtCustomerPage extends StatelessWidget {
         subject: 'Pengingat kasbon');
   }
 
-  Future<void> _deleteDebt(BuildContext context, Debt d) async {
+  Future<void> _cancelDebt(BuildContext context, Debt d) async {
+    if (d.payments.isNotEmpty) {
+      showAppSnack(context, 'Kasbon yang sudah dicicil tidak bisa dibatalkan.',
+          tone: Tone.warning);
+      return;
+    }
     final ok = await showConfirmDialog(context,
-        title: 'Hapus catatan kasbon?',
+        title: 'Batalkan catatan kasbon?',
         message:
-            'Kasbon ${AppFormatters.rupiah(d.amount)} (${AppFormatters.date(d.createdAt)}) beserta pembayarannya akan dihapus.',
-        confirmLabel: 'Hapus',
+            'Kasbon ${AppFormatters.rupiah(d.amount)} (${AppFormatters.date(d.createdAt)}) tidak lagi ditagih. Catatannya tetap tersimpan di riwayat.',
+        confirmLabel: 'Batalkan',
         destructive: true);
-    if (ok && context.mounted) context.read<DebtBloc>().add(DeleteDebt(d.id));
+    if (ok && context.mounted) context.read<DebtBloc>().add(CancelDebt(d.id));
   }
 
   @override
@@ -68,8 +73,8 @@ class DebtCustomerPage extends StatelessWidget {
                 when: d.createdAt,
                 amount: '+${AppFormatters.rupiah(d.amount)}',
                 amountColor: AppColors.danger,
-                onLongPress: d.transactionId.isEmpty
-                    ? () => _deleteDebt(context, d)
+                onLongPress: d.transactionId.isEmpty && !d.isCancelled
+                    ? () => _cancelDebt(context, d)
                     : null,
               ),
             ),
@@ -91,7 +96,9 @@ class DebtCustomerPage extends StatelessWidget {
                 row: _EventRow(
                   icon: Icons.block_rounded,
                   tone: Tone.neutral,
-                  title: 'Transaksi dibatalkan, sisa kasbon dihapus',
+                  title: d.transactionId.isEmpty
+                      ? 'Kasbon dibatalkan'
+                      : 'Transaksi dibatalkan, sisa kasbon dihapus',
                   when: d.cancelledAt!,
                   amount:
                       '-${AppFormatters.rupiah((d.amount - d.paid).clamp(0, double.infinity))}',

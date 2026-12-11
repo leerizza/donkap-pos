@@ -24,9 +24,9 @@ class PayCustomerDebt extends DebtEvent {
   List<Object> get props => [customerName, amount, note];
 }
 
-class DeleteDebt extends DebtEvent {
+class CancelDebt extends DebtEvent {
   final String id;
-  const DeleteDebt(this.id);
+  const CancelDebt(this.id);
   @override
   List<Object> get props => [id];
 }

@@ -14,17 +14,17 @@ part 'debt_state.dart';
 class DebtBloc extends Bloc<DebtEvent, DebtState> {
   final GetDebtsUseCase getDebtsUseCase;
   final SaveDebtsUseCase saveDebtsUseCase;
-  final DeleteDebtsUseCase deleteDebtsUseCase;
+  final CancelDebtUseCase cancelDebtUseCase;
 
   DebtBloc({
     required this.getDebtsUseCase,
     required this.saveDebtsUseCase,
-    required this.deleteDebtsUseCase,
+    required this.cancelDebtUseCase,
   }) : super(const DebtState()) {
     on<LoadDebts>(_onLoad);
     on<AddDebt>(_onAdd);
     on<PayCustomerDebt>(_onPay);
-    on<DeleteDebt>(_onDelete);
+    on<CancelDebt>(_onCancel);
   }
 
   Future<void> _onLoad(LoadDebts event, Emitter<DebtState> emit) async {
@@ -53,8 +53,8 @@ class DebtBloc extends Bloc<DebtEvent, DebtState> {
     await _commit(saveDebtsUseCase(updated), emit, 'Pembayaran dicatat');
   }
 
-  Future<void> _onDelete(DeleteDebt event, Emitter<DebtState> emit) async {
-    await _commit(deleteDebtsUseCase([event.id]), emit, 'Kasbon dihapus');
+  Future<void> _onCancel(CancelDebt event, Emitter<DebtState> emit) async {
+    await _commit(cancelDebtUseCase(event.id), emit, 'Kasbon dibatalkan');
   }
 
   Future<void> _commit(Future<Either<Failure, void>> op,

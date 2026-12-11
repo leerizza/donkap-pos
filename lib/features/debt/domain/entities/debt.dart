@@ -30,8 +30,9 @@ class Debt extends Equatable {
   final String transactionId;
   final List<DebtPayment> payments;
 
-  /// Set when the source sale was cancelled; the remaining balance is no
-  /// longer owed but the payment history is kept.
+  /// Set when the source sale was cancelled, or a manual entry without
+  /// payments was cancelled; the remaining balance is no longer owed but
+  /// the entry and its payment history are kept.
   final DateTime? cancelledAt;
 
   const Debt({
