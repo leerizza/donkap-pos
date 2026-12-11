@@ -45,10 +45,24 @@ class _ProductImportPageState extends State<ProductImportPage> {
   String _idFor() => _ids.putIfAbsent(_idCursor++, () => const Uuid().v4());
 
   Future<void> _pick() async {
-    final result = await FilePicker.platform
-        .pickFiles(type: FileType.custom, allowedExtensions: ['xlsx']);
+    // Custom extension filters throw on Android 6 for unknown MIME types.
+    final FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(type: FileType.any);
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, 'Pemilih file tidak bisa dibuka: $e',
+            tone: Tone.danger);
+      }
+      return;
+    }
     final path = result?.files.single.path;
     if (path == null || !mounted) return;
+    if (!path.toLowerCase().endsWith('.xlsx')) {
+      showAppSnack(context, 'Pilih file Excel berakhiran .xlsx',
+          tone: Tone.warning);
+      return;
+    }
     setState(() => _busy = true);
     try {
       final table =

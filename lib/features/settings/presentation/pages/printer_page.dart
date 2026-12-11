@@ -75,8 +75,7 @@ class _PrinterPageState extends State<PrinterPage> {
                                       ? state.connectedMac!
                                       : 'Pilih printer dari daftar di bawah',
                                   style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: AppColors.muted)),
+                                      fontSize: 12.5, color: AppColors.muted)),
                             ],
                           ),
                         ),
@@ -134,8 +133,7 @@ class _PrinterPageState extends State<PrinterPage> {
                           child: SizedBox(
                               width: 18,
                               height: 18,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2)),
+                              child: CircularProgressIndicator(strokeWidth: 2)),
                         )
                       : IconButton(
                           tooltip: 'Muat ulang',

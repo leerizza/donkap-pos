@@ -79,14 +79,22 @@ class BackupService {
   /// message for the user. Current data is untouched unless the whole file
   /// is valid.
   Future<String> importBackup() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['json'],
-    );
-    if (result == null || result.files.single.path == null) return 'batal';
+    // Android 6 knows no MIME type for .json, and a custom filter makes the
+    // picker throw there: pick any file and check the name ourselves.
+    final FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(type: FileType.any);
+    } catch (e) {
+      return 'Pemilih file tidak bisa dibuka: $e';
+    }
+    final path = result?.files.single.path;
+    if (path == null) return 'batal';
+    if (!path.toLowerCase().endsWith('.json')) {
+      return 'Pilih file backup Donkap (berakhiran .json).';
+    }
     final String content;
     try {
-      content = await File(result.files.single.path!).readAsString();
+      content = await File(path).readAsString();
     } catch (_) {
       return 'File tidak bisa dibaca.';
     }
@@ -121,9 +129,8 @@ class BackupService {
     }
 
     try {
-      final result = journal == null
-          ? await doRestore()
-          : await journal!.run(doRestore);
+      final result =
+          journal == null ? await doRestore() : await journal!.run(doRestore);
       if (result == 'ok') {
         // Older backups have legacy products and no stock ledger.
         await StockTrackingMigration.run();
