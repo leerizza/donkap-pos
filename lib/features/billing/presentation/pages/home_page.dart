@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_beep/flutter_beep.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -11,6 +10,7 @@ import '../../../../core/data/hive_database.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/utils/backup_service.dart';
+import '../../../../core/utils/scan_beep.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../transaction/presentation/bloc/transaction_bloc.dart';
@@ -275,7 +275,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return BlocListener<BillingBloc, BillingState>(
       listenWhen: (p, c) => c.scanAdded > p.scanAdded,
-      listener: (_, __) => FlutterBeep.beep(),
+      listener: (_, __) => ScanBeep.play(),
       child: _errorListener(context),
     );
   }
