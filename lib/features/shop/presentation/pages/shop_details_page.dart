@@ -135,7 +135,7 @@ class _ShopDetailsPageState extends State<ShopDetailsPage> {
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final result = await context.push<String>('/scanner');
+                      final result = await context.push<String>('/scanner?mode=qris');
                       if (result != null && result.isNotEmpty) {
                         setState(() => _upiController.text = result);
                       }

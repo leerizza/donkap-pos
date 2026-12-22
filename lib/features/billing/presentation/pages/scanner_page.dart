@@ -6,19 +6,26 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:vibration/vibration.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../widgets/barcode_formats.dart';
 
 /// Full-screen one-shot scanner. Pops with the scanned value.
+/// Reads only product barcodes, or with [qris] only QR codes.
 class ScannerPage extends StatefulWidget {
-  const ScannerPage({super.key});
+  final bool qris;
+
+  const ScannerPage({super.key, this.qris = false});
 
   @override
   State<ScannerPage> createState() => _ScannerPageState();
 }
 
 class _ScannerPageState extends State<ScannerPage> {
-  final _controller = MobileScannerController(
+  late final _formats =
+      widget.qris ? const [BarcodeFormat.qrCode] : productBarcodeFormats;
+  late final _controller = MobileScannerController(
     detectionSpeed: DetectionSpeed.noDuplicates,
     returnImage: false,
+    formats: _formats,
   );
   bool _done = false;
   bool _torch = false;
@@ -31,8 +38,7 @@ class _ScannerPageState extends State<ScannerPage> {
 
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_done) return;
-    final value =
-        capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
+    final value = firstCode(capture, _formats);
     if (value == null) return;
     _done = true;
     FlutterBeep.beep();
@@ -98,8 +104,8 @@ class _ScannerPageState extends State<ScannerPage> {
             ),
             Center(
               child: Container(
-                width: 260,
-                height: 160,
+                width: widget.qris ? 240 : 260,
+                height: widget.qris ? 240 : 160,
                 decoration: BoxDecoration(
                   border: Border.all(color: Colors.white, width: 2),
                   borderRadius: BorderRadius.circular(AppRadius.md),
@@ -149,24 +155,28 @@ class _ScannerPageState extends State<ScannerPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Arahkan barcode ke dalam kotak',
+                    Text(
+                      widget.qris
+                          ? 'Arahkan QRIS ke dalam kotak'
+                          : 'Arahkan barcode ke dalam kotak',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _typeBarcode,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white54),
+                    if (!widget.qris) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _typeBarcode,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white54),
+                        ),
+                        icon: const Icon(Icons.keyboard_rounded),
+                        label: const Text('Ketik barcode'),
                       ),
-                      icon: const Icon(Icons.keyboard_rounded),
-                      label: const Text('Ketik barcode'),
-                    ),
+                    ],
                   ],
                 ),
               ),
