@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_beep/flutter_beep.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -237,6 +238,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    return BlocListener<BillingBloc, BillingState>(
+      listenWhen: (p, c) => c.scanAdded > p.scanAdded,
+      listener: (_, __) => FlutterBeep.beep(),
+      child: _errorListener(context),
+    );
+  }
+
+  Widget _errorListener(BuildContext context) {
     return BlocListener<BillingBloc, BillingState>(
       listenWhen: (p, c) => c.error != null && p.error != c.error,
       listener: (context, state) {

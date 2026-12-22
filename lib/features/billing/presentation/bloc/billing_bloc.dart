@@ -35,7 +35,8 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
       },
       (product) {
         add(AddProductToCartEvent(product,
-            quantity: product.quantityForBarcode(event.barcode) ?? 1));
+            quantity: product.quantityForBarcode(event.barcode) ?? 1,
+            fromScan: true));
       },
     );
   }
@@ -43,6 +44,8 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
   void _onAddProductToCart(
       AddProductToCartEvent event, Emitter<BillingState> emit) {
     final cleanState = state.copyWith(clearError: true);
+    final added = cleanState.copyWith(
+        scanAdded: state.scanAdded + (event.fromScan ? 1 : 0));
 
     final existingIndex = cleanState.cartItems
         .indexWhere((item) => item.product.id == event.product.id);
@@ -62,10 +65,10 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
       final backendItems = List<CartItem>.from(cleanState.cartItems);
       backendItems[existingIndex] =
           cleanState.cartItems[existingIndex].copyWith(quantity: newQty);
-      emit(cleanState.copyWith(cartItems: backendItems));
+      emit(added.copyWith(cartItems: backendItems));
     } else {
       final newItem = CartItem(product: event.product, quantity: newQty);
-      emit(cleanState.copyWith(cartItems: [...cleanState.cartItems, newItem]));
+      emit(added.copyWith(cartItems: [...cleanState.cartItems, newItem]));
     }
   }
 
@@ -104,7 +107,7 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
   }
 
   void _onClearCart(ClearCartEvent event, Emitter<BillingState> emit) {
-    emit(const BillingState());
+    emit(BillingState(scanAdded: state.scanAdded));
   }
 
   void _onSyncCartProducts(
