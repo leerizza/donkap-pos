@@ -19,11 +19,9 @@ class AddProduct extends ProductEvent {
 class UpdateProduct extends ProductEvent {
   final Product product;
 
-  /// Background stock changes (sales, voids) shouldn't pop a snackbar.
-  final bool silent;
-  const UpdateProduct(this.product, {this.silent = false});
+  const UpdateProduct(this.product);
   @override
-  List<Object> get props => [product, silent];
+  List<Object> get props => [product];
 }
 
 class DeleteProduct extends ProductEvent {

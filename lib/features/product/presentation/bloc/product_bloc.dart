@@ -60,10 +60,8 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
       (failure) => emit(state.copyWith(
           status: ProductStatus.error, message: failure.message)),
       (_) {
-        if (!event.silent) {
-          emit(state.copyWith(
-              status: ProductStatus.success, message: 'Produk disimpan'));
-        }
+        emit(state.copyWith(
+            status: ProductStatus.success, message: 'Produk disimpan'));
         add(LoadProducts());
       },
     );

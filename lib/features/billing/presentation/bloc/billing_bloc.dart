@@ -1,4 +1,5 @@
 import 'package:bloc/bloc.dart';
+import 'package:flutter/foundation.dart';
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/cart_item.dart';
 import 'package:billing_app/features/product/domain/entities/product.dart';
@@ -18,6 +19,7 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
     on<RemoveProductFromCartEvent>(_onRemoveProductFromCart);
     on<UpdateQuantityEvent>(_onUpdateQuantity);
     on<ClearCartEvent>(_onClearCart);
+    on<SyncCartProductsEvent>(_onSyncCartProducts);
     on<ApplyDiscountEvent>(_onApplyDiscount);
   }
 
@@ -103,6 +105,32 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
 
   void _onClearCart(ClearCartEvent event, Emitter<BillingState> emit) {
     emit(const BillingState());
+  }
+
+  void _onSyncCartProducts(
+      SyncCartProductsEvent event, Emitter<BillingState> emit) {
+    if (state.cartItems.isEmpty) return;
+    final byId = {for (final p in event.products) p.id: p};
+    final kept = <CartItem>[];
+    final removed = <String>[];
+    for (final item in state.cartItems) {
+      final fresh = byId[item.product.id];
+      if (fresh == null) {
+        removed.add(item.product.name);
+      } else {
+        kept.add(item.copyWith(product: fresh));
+      }
+    }
+    if (listEquals(kept, state.cartItems)) return;
+    final cleanState = state.copyWith(cartItems: kept, clearError: true);
+    if (removed.isEmpty) {
+      emit(cleanState);
+      return;
+    }
+    emit(cleanState.copyWith(
+        error: '${removed.join(', ')} dihapus dari keranjang karena '
+            'produknya sudah dihapus.'));
+    emit(state.copyWith(clearError: true));
   }
 
   void _onApplyDiscount(ApplyDiscountEvent event, Emitter<BillingState> emit) {

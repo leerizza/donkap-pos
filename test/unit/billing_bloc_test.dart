@@ -98,4 +98,31 @@ void main() {
     expect(bloc.state.totalAmount, 3000);
     await bloc.close();
   });
+
+  test('keranjang ikut harga terbaru setelah produk diubah', () async {
+    final bloc = _bloc()..add(const AddProductToCartEvent(_sabun, quantity: 2));
+    await _settle();
+    expect(bloc.state.subtotal, 10000);
+    bloc.add(SyncCartProductsEvent([_sabun.copyWith(price: 6000, stock: 3)]));
+    await _settle();
+    expect(bloc.state.subtotal, 12000);
+    expect(bloc.state.cartItems.single.quantity, 2);
+    expect(bloc.state.cartItems.single.product.stock, 3);
+    await bloc.close();
+  });
+
+  test('produk yang dihapus keluar dari keranjang dengan pesan', () async {
+    final bloc = _bloc()..add(const AddProductToCartEvent(_sabun));
+    await _settle();
+    final errors = <String>[];
+    final sub = bloc.stream.listen((s) {
+      if (s.error != null) errors.add(s.error!);
+    });
+    bloc.add(const SyncCartProductsEvent([]));
+    await _settle();
+    expect(bloc.state.cartItems, isEmpty);
+    expect(errors.single, contains('Sabun'));
+    await sub.cancel();
+    await bloc.close();
+  });
 }

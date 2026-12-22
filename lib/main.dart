@@ -84,6 +84,13 @@ class MyApp extends StatelessWidget {
         title: 'Donkap POS',
         theme: AppTheme.lightTheme,
         routerConfig: router,
+        builder: (context, child) => BlocListener<ProductBloc, ProductState>(
+          listenWhen: (a, b) => a.products != b.products,
+          listener: (context, state) => context
+              .read<BillingBloc>()
+              .add(SyncCartProductsEvent(state.products)),
+          child: child!,
+        ),
         debugShowCheckedModeBanner: false,
         locale: const Locale('id', 'ID'),
         supportedLocales: const [Locale('id', 'ID'), Locale('en')],

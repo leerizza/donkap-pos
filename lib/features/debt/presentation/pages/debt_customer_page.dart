@@ -155,7 +155,7 @@ class DebtCustomerPage extends StatelessWidget {
                     if (c.total > 0) ...[
                       const SizedBox(height: 12),
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                         child: LinearProgressIndicator(
                           value: (c.total - c.remaining) / c.total,
                           minHeight: 8,

@@ -35,7 +35,12 @@ class ExpensePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ExpenseBloc, ExpenseState>(
+    return BlocConsumer<ExpenseBloc, ExpenseState>(
+      listenWhen: (a, b) =>
+          a.seq != b.seq && (b.message != null || b.error != null),
+      listener: (context, state) => state.error != null
+          ? showAppSnack(context, state.error!, tone: Tone.danger)
+          : showAppSnack(context, state.message!, tone: Tone.success),
       builder: (context, state) {
         final now = DateTime.now();
         final monthStart = DateTime(now.year, now.month);
@@ -170,7 +175,6 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
               (_fromDrawer ? _openShift ?? '' : ''),
         )));
     Navigator.pop(context);
-    showAppSnack(context, 'Pengeluaran tersimpan', tone: Tone.success);
   }
 
   Future<void> _delete() async {
