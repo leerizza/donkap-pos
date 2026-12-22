@@ -17,6 +17,7 @@ import '../../../transaction/presentation/bloc/transaction_bloc.dart';
 import '../../domain/entities/cart_item.dart';
 import '../bloc/billing_bloc.dart';
 import '../../../product/domain/entities/product.dart';
+import '../../../product/domain/low_stock_alert.dart';
 import '../widgets/barcode_formats.dart';
 import '../widgets/cart_actions.dart';
 import '../widgets/weight_sheet.dart';
@@ -43,7 +44,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       HiveDatabase.settingsBox.get(_cameraPrefKey, defaultValue: true) as bool;
   bool _torchOn = false;
   bool _pushedRoute = false;
-  bool _bannerDismissed = false;
+  bool _backupBannerDismissed = false;
+  final _lowStockAlert = LowStockAlert();
   final Map<String, DateTime> _lastScan = {};
 
   // USB/Bluetooth barcode scanners act as a keyboard: fast keystrokes ending
@@ -438,8 +440,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Widget _buildBanner() {
-    if (_bannerDismissed) return const SizedBox.shrink();
-    if (BackupService.isBackupDue) {
+    if (!_backupBannerDismissed && BackupService.isBackupDue) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
         child: InfoBanner(
@@ -453,13 +454,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             activeTab.value = 4;
             context.go('/more');
           },
-          onClose: () => setState(() => _bannerDismissed = true),
+          onClose: () => setState(() => _backupBannerDismissed = true),
         ),
       );
     }
     return BlocBuilder<ProductBloc, ProductState>(
       builder: (context, state) {
-        final low = state.products.where((p) => p.isLowStock).length;
+        final low = _lowStockAlert.count(state.products);
         if (low == 0) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -472,7 +473,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               activeTab.value = 1;
               context.go('/products?filter=low');
             },
-            onClose: () => setState(() => _bannerDismissed = true),
+            onClose: () =>
+                setState(() => _lowStockAlert.dismiss(state.products)),
           ),
         );
       },
