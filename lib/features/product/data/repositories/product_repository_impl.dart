@@ -60,15 +60,19 @@ class ProductRepositoryImpl implements ProductRepository {
     });
   }
 
+  /// Queued behind running sales and purchases, which would otherwise
+  /// write the product back after it was deleted.
   @override
-  Future<Either<Failure, void>> deleteProduct(String id) async {
-    try {
-      final box = HiveDatabase.productBox;
-      await box.delete(id);
-      return const Right(null);
-    } catch (e) {
-      return Left(CacheFailure(e.toString()));
-    }
+  Future<Either<Failure, void>> deleteProduct(String id) {
+    return journal.run(() async {
+      try {
+        await journal.applyPending();
+        await HiveDatabase.productBox.delete(id);
+        return const Right(null);
+      } catch (e) {
+        return Left(CacheFailure('Produk gagal dihapus: $e'));
+      }
+    });
   }
 }
 

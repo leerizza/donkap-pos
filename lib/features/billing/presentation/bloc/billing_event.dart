@@ -38,6 +38,15 @@ class UpdateQuantityEvent extends BillingEvent {
 
 class ClearCartEvent extends BillingEvent {}
 
+/// The stored products changed (edit, delete, purchase…): cart lines take
+/// the current price, units and stock.
+class SyncCartProductsEvent extends BillingEvent {
+  final List<Product> products;
+  const SyncCartProductsEvent(this.products);
+  @override
+  List<Object> get props => [products];
+}
+
 class ApplyDiscountEvent extends BillingEvent {
   final double input;
   final DiscountType discountType;

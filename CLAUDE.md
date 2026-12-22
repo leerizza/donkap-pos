@@ -18,7 +18,7 @@ lib/
 │   └── widgets/       # app_widgets.dart — AppCard, StatTile, EmptyState, InfoBanner, MenuTile, QtyStepper, BottomActionBar, showAppSnack, showConfirmDialog…
 └── features/
     ├── billing/       # Cart, checkout, receipt success, scanner — BillingBloc
-    ├── product/       # CRUD inventory, harga modal — ProductBloc (+ stock_sync.dart)
+    ├── product/       # CRUD inventory, harga modal — ProductBloc, StockRules (stock_rules.dart)
     ├── transaction/   # History, void, sales report & profit — TransactionBloc
     ├── debt/          # Kasbon (pay-later) per customer — DebtBloc
     ├── purchase/      # Barang masuk from suppliers (adds stock, updates harga modal) — PurchaseBloc
