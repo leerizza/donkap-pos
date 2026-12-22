@@ -66,6 +66,7 @@ flutter:
 
   assets:
     - assets/certs/isrg_root_x1.pem
+    - assets/images/logo.png
 
   fonts:
     - family: PlusJakartaSans
