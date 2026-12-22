@@ -15,6 +15,7 @@ import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../transaction/presentation/bloc/transaction_bloc.dart';
 import '../../domain/entities/cart_item.dart';
 import '../bloc/billing_bloc.dart';
+import '../widgets/barcode_formats.dart';
 import '../widgets/product_picker_sheet.dart';
 
 class HomePage extends StatefulWidget {
@@ -31,6 +32,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     detectionSpeed: DetectionSpeed.normal,
     returnImage: false,
     autoStart: false,
+    formats: productBarcodeFormats,
   );
 
   late bool _cameraOn =
@@ -106,12 +108,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _onDetect(BarcodeCapture capture) {
-    for (final barcode in capture.barcodes) {
-      final raw = barcode.rawValue;
-      if (raw == null || raw.isEmpty) continue;
-      _onCode(raw);
-      return;
-    }
+    final code = firstCode(capture, productBarcodeFormats);
+    if (code != null) _onCode(code);
   }
 
   /// The camera keeps seeing the same code for a while; ignore repeats briefly.

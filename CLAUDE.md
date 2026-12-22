@@ -114,7 +114,7 @@ Full-screen (root navigator, no bottom bar):
 - `/products/add` → ProductFormPage (optional `extra: String` barcode)
 - `/products/edit/:id` → ProductFormPage (requires `extra: Product`)
 - `/kasbon/customer?name=…` → DebtCustomerPage
-- `/scanner` → ScannerPage (pops with scanned value)
+- `/scanner` → ScannerPage (pops with scanned value; product barcodes only, `?mode=qris` reads only QR for the shop's QRIS)
 - `/purchases`, `/purchases/new` → PurchaseListPage / PurchaseFormPage
 - `/expenses` → ExpensePage
 - `/stock-opname`, `/shop`, `/printer`

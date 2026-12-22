@@ -120,7 +120,8 @@ final router = GoRouter(
     GoRoute(
       path: '/scanner',
       parentNavigatorKey: _rootKey,
-      builder: (_, __) => const ScannerPage(),
+      builder: (_, state) =>
+          ScannerPage(qris: state.uri.queryParameters['mode'] == 'qris'),
     ),
     GoRoute(
       path: '/purchases',
