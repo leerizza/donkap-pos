@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_beep/flutter_beep.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:vibration/vibration.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/scan_beep.dart';
 import '../widgets/barcode_formats.dart';
 
 /// Full-screen one-shot scanner. Pops with the scanned value.
@@ -41,7 +41,7 @@ class _ScannerPageState extends State<ScannerPage> {
     final value = firstCode(capture, _formats);
     if (value == null) return;
     _done = true;
-    FlutterBeep.beep();
+    ScanBeep.play();
     if (await Vibration.hasVibrator() == true) Vibration.vibrate(duration: 80);
     if (mounted) context.pop(value);
   }
