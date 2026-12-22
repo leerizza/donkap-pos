@@ -26,6 +26,20 @@ const _sabun = Product(
     packName: 'Pak',
     packSize: 6);
 
+class _SabunRepo implements ProductRepository {
+  @override
+  Future<Either<Failure, Product>> getProductByBarcode(String barcode) async =>
+      barcode == _sabun.barcode
+          ? const Right(_sabun)
+          : const Left(CacheFailure('not found'));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+BillingBloc _scanBloc() => BillingBloc(
+    getProductByBarcodeUseCase: GetProductByBarcodeUseCase(_SabunRepo()));
+
 BillingBloc _bloc() => BillingBloc(
     getProductByBarcodeUseCase: GetProductByBarcodeUseCase(_FakeRepo()));
 
@@ -124,5 +138,54 @@ void main() {
     expect(errors.single, contains('Sabun'));
     await sub.cancel();
     await bloc.close();
+  });
+
+  group('bunyi beep saat scan', () {
+    test('scan yang berhasil masuk keranjang menambah hitungan', () async {
+      final bloc = _scanBloc()..add(const ScanBarcodeEvent('2'));
+      await _settle();
+      await _settle();
+      expect(bloc.state.itemCount, 1);
+      expect(bloc.state.scanAdded, 1);
+      bloc.add(const ScanBarcodeEvent('2'));
+      await _settle();
+      await _settle();
+      expect(bloc.state.scanAdded, 2);
+      await bloc.close();
+    });
+
+    test('barcode tidak dikenal tidak berbunyi', () async {
+      final bloc = _scanBloc()..add(const ScanBarcodeEvent('999'));
+      await _settle();
+      await _settle();
+      expect(bloc.state.scanAdded, 0);
+      await bloc.close();
+    });
+
+    test('stok tidak cukup tidak berbunyi', () async {
+      final bloc = _scanBloc()
+        ..add(const AddProductToCartEvent(_sabun, quantity: 12))
+        ..add(const ScanBarcodeEvent('2'));
+      await _settle();
+      await _settle();
+      expect(bloc.state.itemCount, 12);
+      expect(bloc.state.scanAdded, 0);
+      await bloc.close();
+    });
+
+    test('tambah manual tidak berbunyi, kosongkan keranjang tidak mereset',
+        () async {
+      final bloc = _scanBloc()
+        ..add(const AddProductToCartEvent(_sabun))
+        ..add(const ScanBarcodeEvent('2'));
+      await _settle();
+      await _settle();
+      expect(bloc.state.scanAdded, 1);
+      bloc.add(ClearCartEvent());
+      await _settle();
+      expect(bloc.state.cartItems, isEmpty);
+      expect(bloc.state.scanAdded, 1);
+      await bloc.close();
+    });
   });
 }

@@ -16,9 +16,14 @@ class ScanBarcodeEvent extends BillingEvent {
 class AddProductToCartEvent extends BillingEvent {
   final Product product;
   final int quantity;
-  const AddProductToCartEvent(this.product, {this.quantity = 1});
+
+  /// Came from a barcode scan: a successful add bumps
+  /// [BillingState.scanAdded] so the Kasir page can beep.
+  final bool fromScan;
+  const AddProductToCartEvent(this.product,
+      {this.quantity = 1, this.fromScan = false});
   @override
-  List<Object> get props => [product, quantity];
+  List<Object> get props => [product, quantity, fromScan];
 }
 
 class RemoveProductFromCartEvent extends BillingEvent {

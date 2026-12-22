@@ -8,11 +8,15 @@ class BillingState extends Equatable {
   final double discountInput;
   final DiscountType discountType;
 
+  /// Counts products added by scanning; grows on every successful scan.
+  final int scanAdded;
+
   const BillingState({
     this.cartItems = const [],
     this.error,
     this.discountInput = 0,
     this.discountType = DiscountType.nominal,
+    this.scanAdded = 0,
   });
 
   int get itemCount => cartItems.fold(0, (s, i) => s + i.quantity);
@@ -38,15 +42,18 @@ class BillingState extends Equatable {
     bool clearError = false,
     double? discountInput,
     DiscountType? discountType,
+    int? scanAdded,
   }) {
     return BillingState(
       cartItems: cartItems ?? this.cartItems,
       error: clearError ? null : (error ?? this.error),
       discountInput: discountInput ?? this.discountInput,
       discountType: discountType ?? this.discountType,
+      scanAdded: scanAdded ?? this.scanAdded,
     );
   }
 
   @override
-  List<Object?> get props => [cartItems, error, discountInput, discountType];
+  List<Object?> get props =>
+      [cartItems, error, discountInput, discountType, scanAdded];
 }
