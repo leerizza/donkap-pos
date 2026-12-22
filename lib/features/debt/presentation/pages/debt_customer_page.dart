@@ -152,23 +152,23 @@ class DebtCustomerPage extends StatelessWidget {
                             color: c.isPaid
                                 ? AppColors.success
                                 : AppColors.danger)),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: c.total == 0
-                            ? 1
-                            : (c.total - c.remaining) / c.total,
-                        minHeight: 8,
-                        color: AppColors.success,
-                        backgroundColor: AppColors.dangerSoft,
+                    if (c.total > 0) ...[
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: (c.total - c.remaining) / c.total,
+                          minHeight: 8,
+                          color: AppColors.success,
+                          backgroundColor: AppColors.dangerSoft,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                        'Dibayar ${AppFormatters.rupiah(c.total - c.remaining)} dari ${AppFormatters.rupiah(c.total)}',
-                        style: const TextStyle(
-                            fontSize: 12.5, color: AppColors.muted)),
+                      const SizedBox(height: 8),
+                      Text(
+                          'Dibayar ${AppFormatters.rupiah(c.total - c.remaining)} dari ${AppFormatters.rupiah(c.total)}',
+                          style: const TextStyle(
+                              fontSize: 12.5, color: AppColors.muted)),
+                    ],
                   ],
                 ),
               ),

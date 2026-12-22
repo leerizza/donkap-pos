@@ -18,8 +18,7 @@ class DebtState extends Equatable {
   List<CustomerDebt> get customers => CustomerDebt.group(debts);
   double get totalRemaining => debts.fold(0.0, (s, d) => s + d.remaining);
 
-  DebtState copyWith(
-      {DebtStatus? status, List<Debt>? debts, String? message}) {
+  DebtState copyWith({DebtStatus? status, List<Debt>? debts, String? message}) {
     return DebtState(
       status: status ?? this.status,
       debts: debts ?? this.debts,

@@ -85,7 +85,8 @@ class _AddDebtSheetState extends State<_AddDebtSheet> {
   }
 
   bool get _valid =>
-      _name.text.trim().isNotEmpty && AppFormatters.parseMoney(_amount.text) > 0;
+      _name.text.trim().isNotEmpty &&
+      AppFormatters.parseMoney(_amount.text) > 0;
 
   void _save() {
     context.read<DebtBloc>().add(AddDebt(Debt(
@@ -101,15 +102,12 @@ class _AddDebtSheetState extends State<_AddDebtSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final names = context
-        .read<DebtBloc>()
-        .state
-        .customers
-        .map((c) => c.name)
-        .toList();
+    final names =
+        context.read<DebtBloc>().state.customers.map((c) => c.name).toList();
     final fixedName = widget.customerName != null;
     return _SheetFrame(
-      title: fixedName ? 'Kasbon baru · ${widget.customerName}' : 'Catat kasbon',
+      title:
+          fixedName ? 'Kasbon baru · ${widget.customerName}' : 'Catat kasbon',
       action: FilledButton.icon(
         onPressed: _valid ? _save : null,
         icon: const Icon(Icons.check_rounded),
@@ -251,8 +249,8 @@ class _PayDebtSheetState extends State<_PayDebtSheet> {
         Wrap(spacing: 8, children: [
           ActionChip(
             label: Text('Lunas · ${AppFormatters.rupiah(remaining)}'),
-            onPressed: () => setState(
-                () => _amount.text = AppFormatters.number(remaining)),
+            onPressed: () =>
+                setState(() => _amount.text = AppFormatters.number(remaining)),
           ),
           if (remaining >= 20000)
             ActionChip(

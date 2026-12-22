@@ -100,12 +100,19 @@ class _SalesReportPageState extends State<SalesReportPage> {
     if (format == null) return;
     setState(() => _exporting = true);
     final service = ExportService();
-    if (format == 'xlsx') {
-      await service.exportExcel(sales, _period.label);
-    } else {
-      await service.exportPdf(sales, _period.label);
+    try {
+      if (format == 'xlsx') {
+        await service.exportExcel(sales, _period.label);
+      } else {
+        await service.exportPdf(sales, _period.label);
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnack(context, 'Ekspor gagal: $e', tone: Tone.danger);
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
-    if (mounted) setState(() => _exporting = false);
   }
 
   @override
