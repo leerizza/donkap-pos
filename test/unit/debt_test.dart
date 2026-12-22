@@ -45,4 +45,18 @@ void main() {
     final ani = groups.firstWhere((g) => g.name.toLowerCase() == 'bu ani');
     expect(ani.remaining, 85000);
   });
+
+  test('kasbon batal tidak dihitung sebagai sudah dibayar', () {
+    final cancelled = Debt(
+        id: '4',
+        customerName: 'Bu Ani',
+        amount: 50000,
+        createdAt: DateTime(2026, 1, 3),
+        cancelledAt: DateTime(2026, 1, 4));
+    final c = CustomerDebt('Bu Ani', [cancelled, d2]);
+    expect(c.total, 30000);
+    expect(c.remaining, 30000);
+    expect(c.total - c.remaining, 0);
+    expect(CustomerDebt('Bu Ani', [cancelled]).total, 0);
+  });
 }

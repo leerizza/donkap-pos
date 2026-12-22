@@ -93,7 +93,11 @@ class CustomerDebt {
   String get phone => debts
       .map((d) => d.phone)
       .firstWhere((p) => p.isNotEmpty, orElse: () => '');
-  double get total => debts.fold(0.0, (s, d) => s + d.amount);
+
+  /// Owed over all entries still in force: a cancelled entry is no longer
+  /// owed, so it must not show up as paid.
+  double get total =>
+      debts.where((d) => !d.isCancelled).fold(0.0, (s, d) => s + d.amount);
   double get remaining => debts.fold(0.0, (s, d) => s + d.remaining);
   bool get isPaid => remaining <= 0;
   DebtPayment? get lastPayment {
