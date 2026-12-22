@@ -24,13 +24,14 @@ class TransactionItemModelAdapter extends TypeAdapter<TransactionItemModel> {
       total: fields[4] as double,
       costPrice: fields[5] == null ? 0.0 : fields[5] as double,
       stockDeducted: fields[6] as bool?,
+      priceBasis: fields[7] == null ? 1 : fields[7] as int,
     );
   }
 
   @override
   void write(BinaryWriter writer, TransactionItemModel obj) {
     writer
-      ..writeByte(7)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.productId)
       ..writeByte(1)
@@ -44,7 +45,9 @@ class TransactionItemModelAdapter extends TypeAdapter<TransactionItemModel> {
       ..writeByte(5)
       ..write(obj.costPrice)
       ..writeByte(6)
-      ..write(obj.stockDeducted);
+      ..write(obj.stockDeducted)
+      ..writeByte(7)
+      ..write(obj.priceBasis);
   }
 
   @override

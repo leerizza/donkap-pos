@@ -57,7 +57,7 @@ class Transaction extends Equatable {
 
   double get subtotal => totalAmount + discountAmount;
 
-  int get itemCount => items.fold(0, (s, i) => s + i.quantity);
+  int get itemCount => items.fold(0, (s, i) => s + i.pieces);
 
   double get totalCost => items.fold(0.0, (s, i) => s + i.totalCost);
 

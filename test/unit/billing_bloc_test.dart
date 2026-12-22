@@ -188,4 +188,45 @@ void main() {
       await bloc.close();
     });
   });
+
+  group('produk timbangan di keranjang', () {
+    const telur = Product(
+        id: 't',
+        name: 'Telur',
+        barcode: '9',
+        price: 28000,
+        stock: 1000,
+        soldByWeight: true);
+
+    test('¼ kg + ½ kg jadi satu baris 0,75 kg, dihitung 1 barang', () async {
+      final bloc = _bloc()
+        ..add(const AddProductToCartEvent(telur, quantity: 250))
+        ..add(const AddProductToCartEvent(telur, quantity: 500))
+        ..add(const AddProductToCartEvent(_sabun, quantity: 2));
+      await _settle();
+      expect(bloc.state.cartItems.first.quantity, 750);
+      expect(bloc.state.subtotal, 21000 + 10000);
+      expect(bloc.state.itemCount, 3);
+      await bloc.close();
+    });
+
+    test('melebihi stok gram ditolak', () async {
+      final bloc = _bloc()
+        ..add(const AddProductToCartEvent(telur, quantity: 750))
+        ..add(const AddProductToCartEvent(telur, quantity: 500));
+      await _settle();
+      expect(bloc.state.cartItems.single.quantity, 750);
+      await bloc.close();
+    });
+
+    test('ubah cara jual saat di keranjang: barisnya dikeluarkan', () async {
+      final bloc = _bloc()
+        ..add(const AddProductToCartEvent(telur, quantity: 250));
+      await _settle();
+      bloc.add(SyncCartProductsEvent([telur.copyWith(soldByWeight: false)]));
+      await _settle();
+      expect(bloc.state.cartItems, isEmpty);
+      await bloc.close();
+    });
+  });
 }

@@ -96,6 +96,26 @@ Future<void> _seed() async {
               : null,
         ));
   }
+  for (final (id, name, price, cost, stock, weight) in [
+    ('w1', 'Telur Ayam Negeri', 28000.0, 25000.0, 12500, true),
+    ('w2', 'Beras Curah Pandan Wangi', 14000.0, 12000.0, 4000, true),
+    ('w3', 'Kantong Plastik', 500.0, 200.0, 0, false),
+  ]) {
+    await HiveDatabase.productBox.put(
+        id,
+        ProductModel(
+          id: id,
+          name: name,
+          barcode: '',
+          price: price,
+          costPrice: cost,
+          stock: stock,
+          category: 'Sembako',
+          trackStockRaw: weight,
+          soldByWeight: weight,
+          quickButton: true,
+        ));
+  }
   await HiveDatabase.shopBox.put(
       'shop_details',
       const ShopModel(
@@ -320,6 +340,12 @@ void main() {
         ..add(AddProductToCartEvent(products[2]))
         ..add(AddProductToCartEvent(products[5], quantity: 4));
       await go('/', '02_kasir_keranjang');
+      await tester.tap(find.text('Telur Ayam Negeri'));
+      await snap('22_timbang');
+      await tester.enterText(find.byType(TextField).last, '0,3');
+      await snap('23_timbang_ketik');
+      await tester.tap(find.text('Masukkan ke keranjang'));
+      await go('/', '24_kasir_timbangan');
       await go('/checkout', '03_pembayaran');
       await go('/products', '04_produk');
       await go('/products/add', '05_tambah_produk');
@@ -341,6 +367,15 @@ void main() {
       await go('/cash/session', '19_tutup_kasir', extra: 'cs1');
       await go('/restock', '20_saran_belanja');
       await go('/products/import', '21_impor_produk');
+      final w1 = HiveDatabase.productBox.get('w1');
+      await go('/products/edit/w1', '25_ubah_produk_timbangan', extra: w1);
+      await go('/products/history', '26_riwayat_stok_timbangan', extra: w1);
+      expect(billing.state.cartItems.any((c) => c.product.id == 'w1'), isTrue);
+      expect(
+          billing.state.cartItems
+              .firstWhere((c) => c.product.id == 'w1')
+              .quantity,
+          300);
 
       debugDisableShadows = true;
       await tester.runAsync(db.dispose);

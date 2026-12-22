@@ -44,6 +44,11 @@ class CheckoutRepositoryImpl implements CheckoutRepository {
             return Left(
                 ValidationFailure('$name sudah dihapus dari daftar produk.'));
           }
+          if (r.lines
+              .any((l) => l.productId == id && l.priceBasis != p.priceBasis)) {
+            return Left(ValidationFailure(
+                'Cara jual ${p.name} baru diubah. Hapus dari keranjang lalu masukkan lagi.'));
+          }
           final problem = StockRules.sellProblem(p, qtyById[id]!);
           if (problem != null) return Left(ValidationFailure(problem));
           products[id] = p;
@@ -64,6 +69,7 @@ class CheckoutRepositoryImpl implements CheckoutRepository {
                 total: l.total,
                 costPrice: products[l.productId]!.costPrice,
                 stockDeducted: products[l.productId]!.trackStock,
+                priceBasis: products[l.productId]!.priceBasis,
               ),
           ],
           totalAmount: r.total,

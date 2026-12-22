@@ -76,8 +76,8 @@ class _List extends StatelessWidget {
   String _detail(RestockLine l) {
     final p = l.product;
     return [
-      p.trackStock ? 'Stok ${p.stock}' : 'Stok tidak dihitung',
-      'Terjual ${l.sold} / 30 hari',
+      p.trackStock ? 'Stok ${p.qtyText(p.stock)}' : 'Stok tidak dihitung',
+      'Terjual ${p.qtyText(l.sold)} / 30 hari',
       if (l.daysLeft != null && p.trackStock)
         l.daysLeft! < 1
             ? 'habis < 1 hari'
@@ -140,7 +140,7 @@ class _List extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                             l.suggested > 0
-                                ? 'Beli ${AppFormatters.number(l.suggested)}'
+                                ? 'Beli ${l.product.soldByWeight ? l.product.qtyText(l.suggested) : AppFormatters.number(l.suggested)}'
                                 : 'Belum ada data',
                             style: TextStyle(
                                 fontWeight: FontWeight.w700,

@@ -39,6 +39,34 @@ class AppFormatters {
     return DateFormat('EEEE, d MMM yyyy', 'id_ID').format(d);
   }
 
+  static final NumberFormat _kg = NumberFormat('#,##0.###', 'id_ID');
+
+  /// Weight stored in grams, shown in kg: 250 → "0,25 kg".
+  static String kg(int grams) => '${kgNumber(grams)} kg';
+
+  /// The number alone, for an input field: 1250 → "1,25".
+  static String kgNumber(int grams) => _kg.format(grams / 1000);
+
+  /// Parses a typed weight in kg ("1,25", "0.5", "1/4", "¼") to grams.
+  /// Null when it is not a positive weight.
+  static int? parseKg(String text) {
+    final t =
+        text.trim().replaceAll(' ', '').toLowerCase().replaceAll('kg', '');
+    const fractions = {'¼': 0.25, '½': 0.5, '¾': 0.75};
+    double? v = fractions[t];
+    final slash = RegExp(r'^(\d+)/(\d+)$').firstMatch(t);
+    if (v == null && slash != null) {
+      final d = int.parse(slash.group(2)!);
+      if (d != 0) v = int.parse(slash.group(1)!) / d;
+    }
+    if (v == null && RegExp(r'^\d+([.,]\d+)?$').hasMatch(t)) {
+      v = double.parse(t.replaceAll(',', '.'));
+    }
+    if (v == null) return null;
+    final grams = (v * 1000).round();
+    return grams > 0 ? grams : null;
+  }
+
   /// Parses "50.000" → 50000.
   static double parseMoney(String text) =>
       double.tryParse(text.replaceAll('.', '').replaceAll(',', '').trim()) ?? 0;

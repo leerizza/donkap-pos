@@ -34,6 +34,23 @@ Start-up order: `recoverInterruptedRestore` → `journal.recover()` →
 purchases get `supplierId`, names are kept as typed). Both new migrations run once,
 are journaled, and also run after a restore.
 
+## Weight products (produk timbangan)
+
+| Model (typeId) | HiveField | Field | Legacy value | Meaning |
+|---|---|---|---|---|
+| ProductModel (0) | 14 | `soldByWeight` bool | false | stock and cart quantities in grams, price/cost per kg |
+| ProductModel (0) | 15 | `quickButton` bool | false | shown as a quick button on the Kasir screen |
+| TransactionItemModel (2) | 7 | `priceBasis` int | 1 | base units `price`/`costPrice` are for: 1000 = line sold by weight (quantity in grams) |
+| PurchaseItemModel (8) | 4 | `priceBasis` int | 1 | same, for barang masuk (`unitCost` per kg) |
+
+No data is converted: every existing product stays per piece. Stock stays an `int`;
+a weight product counts grams. Line total = price per kg × grams ÷ 1000, rounded to
+the nearest Rp 100 (`Product.lineTotal`). Sale and purchase lines keep their own
+`priceBasis`, so history reads correctly even after a product changes its sale mode.
+Switching an existing product to or from "dijual per kg" re-reads the typed stock in
+the new unit (one ledger adjustment); cart lines of that product are taken out, and a
+sale or purchase built with the old mode is rejected (`priceBasis` mismatch).
+
 ## Stock tracking migration (`StockTrackingMigration`)
 
 Old behaviour: stock was enforced only while above 0; a product at 0 could be sold.
@@ -51,10 +68,12 @@ Runs once; products with an explicit flag are never changed.
 
 ## Backup format
 
+Version 6 adds product `soldByWeight` and `quickButton`, and `priceBasis` on sale
+and purchase items (only 1 or 1000 accepted).
 Version 5 adds `stockMovements`, `suppliers`, `cashSessions`, purchase `supplierId`,
 expense `cashSessionId`, product `unit` and `units`.
 Version 4 adds `trackStock`, `stockDeducted`, `refundAmount`, `cancelledAtMs`.
-Versions 1–4 are still restored (missing fields = legacy values above; the stock
+Versions 1–5 are still restored (missing fields = legacy values above; the stock
 tracking migration then applies on the next start).
 
 ## Money: plan toward integer rupiah (not migrated yet)

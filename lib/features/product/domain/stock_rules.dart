@@ -9,6 +9,9 @@ class StockRules {
   static String? sellProblem(Product product, int quantity) {
     if (!product.trackStock || quantity <= product.stock) return null;
     if (product.stock <= 0) return '${product.name} sudah habis.';
-    return 'Stok ${product.name} tidak cukup. Sisa ${product.stock} barang.';
+    final left = product.soldByWeight
+        ? product.qtyText(product.stock)
+        : '${product.stock} barang';
+    return 'Stok ${product.name} tidak cukup. Sisa $left.';
   }
 }

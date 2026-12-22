@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/utils/app_constants.dart';
+import '../../../../core/utils/app_formatters.dart';
 
 /// A bigger unit of the same product (Pak, Dus, Renteng…). Stock is always
 /// kept in the base unit: selling 1 Dus of [size] 40 deducts 40.
@@ -71,6 +72,14 @@ class Product extends Equatable {
   /// get their legacy [packName]/[packSize] through [units].
   final List<ProductUnit> extraUnits;
 
+  /// Sold by weight (beras, telur kiloan…): [stock] and cart quantities are
+  /// grams, [price] and [costPrice] are per kg, line totals round to
+  /// Rp 100. Weight products have no grosir tier and no extra units.
+  final bool soldByWeight;
+
+  /// Shown as a quick button on the Kasir screen (items without barcode).
+  final bool quickButton;
+
   const Product({
     required this.id,
     required this.name,
@@ -86,11 +95,59 @@ class Product extends Equatable {
     this.trackStock = true,
     this.unit = '',
     this.extraUnits = const [],
+    this.soldByWeight = false,
+    this.quickButton = false,
   });
 
-  String get unitLabel => unit.trim().isEmpty ? 'pcs' : unit.trim();
+  /// Base units (grams) per kg.
+  static const gramsPerKg = 1000;
 
-  List<ProductUnit> get units => extraUnits.isNotEmpty
+  /// How many base units [price] and [costPrice] are for: 1000 grams for a
+  /// weight product, otherwise 1.
+  int get priceBasis => soldByWeight ? gramsPerKg : 1;
+
+  String get unitLabel =>
+      soldByWeight ? 'kg' : (unit.trim().isEmpty ? 'pcs' : unit.trim());
+
+  /// [qty] base units as shown to people: "0,25 kg" or "3".
+  String qtyText(int qty) => soldByWeight ? AppFormatters.kg(qty) : '$qty';
+
+  /// "0,25 kg" or "3 pcs".
+  String qtyWithUnit(int qty) =>
+      soldByWeight ? AppFormatters.kg(qty) : '$qty $unitLabel';
+
+  /// [qty] for an input field: "1,25" (kg) or "3".
+  String qtyInput(int qty) =>
+      soldByWeight ? AppFormatters.kgNumber(qty) : '$qty';
+
+  /// Typed quantity in base units: kg for a weight product ("1,25" →
+  /// 1250 g), whole units otherwise. Null when not a number.
+  int? parseQty(String text) => soldByWeight
+      ? (text.trim() == '0' ? 0 : AppFormatters.parseKg(text))
+      : int.tryParse(text.trim());
+
+  /// Rounds a weight-product total to the nearest Rp 100 (half up).
+  static double roundTo100(double v) => (v / 100).round() * 100.0;
+
+  /// Grams that cost [amount] rupiah ("beli telur 10 ribu"). Prefers a
+  /// weight whose rounded total is exactly [amount], so the customer pays
+  /// what they asked for.
+  int gramsForAmount(double amount) {
+    if (!soldByWeight || price <= 0 || amount <= 0) return 0;
+    final exact = amount * gramsPerKg / price;
+    final g0 = exact.round();
+    if (lineTotal(g0) == amount) return g0;
+    for (var d = 1; d <= gramsPerKg; d++) {
+      for (final g in [g0 - d, g0 + d]) {
+        if (g > 0 && lineTotal(g) == amount) return g;
+      }
+    }
+    return g0;
+  }
+
+  List<ProductUnit> get units => soldByWeight
+      ? const []
+      : extraUnits.isNotEmpty
       ? extraUnits
       : hasPack
           ? [ProductUnit(name: packName, size: packSize)]
@@ -112,6 +169,7 @@ class Product extends Equatable {
   /// (largest first), the rest at [unitPriceFor]. Never more than the
   /// plain per-unit price, so a unit price can only make it cheaper.
   double lineTotal(int qty) {
+    if (soldByWeight) return roundTo100(price * qty / gramsPerKg);
     final plain = unitPriceFor(qty) * qty;
     final priced = units.where((u) => u.price > 0 && u.size > 1).toList()
       ..sort((a, b) => b.size.compareTo(a.size));
@@ -127,7 +185,8 @@ class Product extends Equatable {
     return total < plain ? total : plain;
   }
 
-  bool get hasWholesale => wholesaleMinQty > 1 && wholesalePrice > 0;
+  bool get hasWholesale =>
+      !soldByWeight && wholesaleMinQty > 1 && wholesalePrice > 0;
   bool get hasPack => packName.isNotEmpty && packSize > 1;
 
   /// Unit price applied for a cart line of [qty] units.
@@ -136,7 +195,8 @@ class Product extends Equatable {
 
   bool get hasCost => costPrice > 0;
   bool get isOutOfStock => trackStock && stock <= 0;
-  bool get isLowStock => trackStock && stock <= AppConstants.lowStockThreshold;
+  bool get isLowStock =>
+      trackStock && stock <= AppConstants.lowStockThreshold * priceBasis;
   double get margin => price - costPrice;
   double get marginPercent => price > 0 ? margin / price * 100 : 0;
 
@@ -154,6 +214,8 @@ class Product extends Equatable {
     bool? trackStock,
     String? unit,
     List<ProductUnit>? extraUnits,
+    bool? soldByWeight,
+    bool? quickButton,
   }) {
     return Product(
       id: id,
@@ -170,6 +232,8 @@ class Product extends Equatable {
       trackStock: trackStock ?? this.trackStock,
       unit: unit ?? this.unit,
       extraUnits: extraUnits ?? this.extraUnits,
+      soldByWeight: soldByWeight ?? this.soldByWeight,
+      quickButton: quickButton ?? this.quickButton,
     );
   }
 
@@ -189,5 +253,7 @@ class Product extends Equatable {
         trackStock,
         unit,
         extraUnits,
+        soldByWeight,
+        quickButton,
       ];
 }

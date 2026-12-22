@@ -21,13 +21,14 @@ class PurchaseItemModelAdapter extends TypeAdapter<PurchaseItemModel> {
       productName: fields[1] as String,
       quantity: fields[2] as int,
       unitCost: fields[3] as double,
+      priceBasis: fields[4] == null ? 1 : fields[4] as int,
     );
   }
 
   @override
   void write(BinaryWriter writer, PurchaseItemModel obj) {
     writer
-      ..writeByte(4)
+      ..writeByte(5)
       ..writeByte(0)
       ..write(obj.productId)
       ..writeByte(1)
@@ -35,7 +36,9 @@ class PurchaseItemModelAdapter extends TypeAdapter<PurchaseItemModel> {
       ..writeByte(2)
       ..write(obj.quantity)
       ..writeByte(3)
-      ..write(obj.unitCost);
+      ..write(obj.unitCost)
+      ..writeByte(4)
+      ..write(obj.priceBasis);
   }
 
   @override

@@ -37,7 +37,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
   late final _cost =
       TextEditingController(text: _money(widget.product?.costPrice));
   late final _stock = TextEditingController(
-      text: widget.product != null ? '${widget.product!.stock}' : '');
+      text: widget.product?.qtyInput(widget.product!.stock) ?? '');
+  late bool _byWeight = widget.product?.soldByWeight ?? false;
+  late bool _quick = widget.product?.quickButton ?? false;
   late String _category = widget.product?.category ?? '';
   late bool _trackStock = widget.product?.trackStock ?? true;
   late final _wsQty = TextEditingController(
@@ -151,18 +153,28 @@ class _ProductFormPageState extends State<ProductFormPage> {
   /// Sales may have changed stock while this form was open: keep the
   /// current stock unless the user edited the field.
   int _stockToSave(List<Product> products) {
-    final typed = int.tryParse(_stock.text) ?? 0;
+    final typed = _stockTyped ?? 0;
     final original = widget.product;
-    if (original == null || typed != original.stock) return typed;
+    if (original == null ||
+        original.soldByWeight != _byWeight ||
+        typed != original.stock) {
+      return typed;
+    }
     return products.where((p) => p.id == original.id).firstOrNull?.stock ??
         typed;
   }
+
+  /// The stock field in base units: kg → grams for a weight product.
+  int? get _stockTyped =>
+      Product(id: '', name: '', barcode: '', price: 0, soldByWeight: _byWeight)
+          .parseQty(_stock.text.isEmpty ? '0' : _stock.text);
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final barcode = _barcode.text.trim();
     final products = context.read<ProductBloc>().state.products;
-    final own = [barcode, ..._units.map((u) => u.barcode)]
+    final units = _byWeight ? const <ProductUnit>[] : _units;
+    final own = [barcode, ...units.map((u) => u.barcode)]
         .where((b) => b.isNotEmpty)
         .toList();
     final repeated = own.where((b) => own.indexOf(b) != own.lastIndexOf(b));
@@ -176,7 +188,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
 
     final base = widget.product ??
         Product(id: const Uuid().v4(), name: '', barcode: '', price: 0);
-    final first = _units.firstOrNull;
+    final first = units.firstOrNull;
     final product = base.copyWith(
       name: _name.text.trim(),
       barcode: barcode,
@@ -185,12 +197,14 @@ class _ProductFormPageState extends State<ProductFormPage> {
       stock: _stockToSave(products),
       trackStock: _trackStock,
       category: _category,
-      wholesaleMinQty: int.tryParse(_wsQty.text) ?? 0,
-      wholesalePrice: AppFormatters.parseMoney(_wsPrice.text),
+      wholesaleMinQty: _byWeight ? 0 : int.tryParse(_wsQty.text) ?? 0,
+      wholesalePrice: _byWeight ? 0 : AppFormatters.parseMoney(_wsPrice.text),
       packName: first?.name ?? '',
       packSize: first?.size ?? 0,
       unit: _unit.text.trim(),
-      extraUnits: _units,
+      extraUnits: units,
+      soldByWeight: _byWeight,
+      quickButton: _quick,
     );
     context
         .read<ProductBloc>()
@@ -316,6 +330,16 @@ class _ProductFormPageState extends State<ProductFormPage> {
                       ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _quick,
+                  onChanged: (v) => setState(() => _quick = v),
+                  title: const Text('Tombol cepat di Kasir',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text(
+                      'Untuk barang tanpa barcode: tinggal tekan di layar Kasir'),
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -323,7 +347,17 @@ class _ProductFormPageState extends State<ProductFormPage> {
               'Harga',
               Icons.sell_rounded,
               [
-                const FieldLabel('Harga jual'),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _byWeight,
+                  onChanged: (v) => setState(() => _byWeight = v),
+                  title: const Text('Dijual per kg (timbangan)',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text(
+                      'Beras, telur, gula curah… Bisa jual ¼ kg, ½ kg, atau sesuai uang pembeli. Total dibulatkan ke Rp 100.'),
+                ),
+                const SizedBox(height: 8),
+                FieldLabel(_byWeight ? 'Harga jual per kg' : 'Harga jual'),
                 TextFormField(
                   controller: _price,
                   keyboardType: TextInputType.number,
@@ -341,8 +375,11 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   controller: _cost,
                   keyboardType: TextInputType.number,
                   inputFormatters: [ThousandsInputFormatter()],
-                  decoration: const InputDecoration(
-                      hintText: 'Harga beli per pcs', prefixText: 'Rp '),
+                  decoration: InputDecoration(
+                      hintText: _byWeight
+                          ? 'Harga beli per kg'
+                          : 'Harga beli per pcs',
+                      prefixText: 'Rp '),
                   onChanged: (_) => setState(() {}),
                 ),
                 if (price > 0 && cost > 0) ...[
@@ -352,7 +389,9 @@ class _ProductFormPageState extends State<ProductFormPage> {
               ],
             ),
             const SizedBox(height: 12),
-            if (!_showExtra)
+            if (_byWeight)
+              const SizedBox.shrink()
+            else if (!_showExtra)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -476,12 +515,33 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   const SizedBox(height: 8),
                   FieldLabel(_isEdit ? 'Jumlah stok' : 'Stok awal'),
                   TextFormField(
+                    key: ValueKey(_byWeight),
                     controller: _stock,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration:
-                        const InputDecoration(hintText: '0', suffixText: 'pcs'),
+                    keyboardType: _byWeight
+                        ? const TextInputType.numberWithOptions(decimal: true)
+                        : TextInputType.number,
+                    inputFormatters: [
+                      _byWeight
+                          ? FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9.,/]'))
+                          : FilteringTextInputFormatter.digitsOnly
+                    ],
+                    decoration: InputDecoration(
+                        hintText: '0', suffixText: _byWeight ? 'kg' : 'pcs'),
+                    validator: (v) => _stockTyped == null
+                        ? 'Isi berat, cth. 25 atau 2,5'
+                        : null,
                   ),
+                  if (_isEdit && widget.product!.soldByWeight != _byWeight)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text(
+                          'Cara jual berubah: periksa lagi jumlah stok di atas.',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.warning)),
+                    ),
                 ],
                 if (_isEdit && _trackStock) ...[
                   const SizedBox(height: 8),

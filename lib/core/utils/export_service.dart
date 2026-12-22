@@ -43,7 +43,7 @@ class ExportService {
     for (var i = 0; i < transactions.length; i++) {
       final tx = transactions[i];
       final totalItems =
-          tx.items.fold<int>(0, (s, item) => s + item.quantity);
+          tx.items.fold<int>(0, (s, item) => s + item.pieces);
       sheet.appendRow([
         IntCellValue(i + 1),
         TextCellValue(tx.invoiceNumber),
@@ -59,7 +59,7 @@ class ExportService {
     final totalRevenue =
         transactions.fold<double>(0, (s, t) => s + t.totalAmount);
     final totalItems = transactions.fold<int>(
-        0, (s, t) => s + t.items.fold<int>(0, (si, i) => si + i.quantity));
+        0, (s, t) => s + t.items.fold<int>(0, (si, i) => si + i.pieces));
     sheet.appendRow([
       TextCellValue(''),
       TextCellValue(''),
@@ -95,7 +95,7 @@ class ExportService {
         transactions.fold<double>(0, (s, t) => s + t.totalAmount);
     final totalTx = transactions.length;
     final totalItems = transactions.fold<int>(
-        0, (s, t) => s + t.items.fold<int>(0, (si, i) => si + i.quantity));
+        0, (s, t) => s + t.items.fold<int>(0, (si, i) => si + i.pieces));
 
     pdf.addPage(
       pw.MultiPage(
@@ -153,7 +153,7 @@ class ExportService {
                 final i = entry.key;
                 final tx = entry.value;
                 final itemCount =
-                    tx.items.fold<int>(0, (s, it) => s + it.quantity);
+                    tx.items.fold<int>(0, (s, it) => s + it.pieces);
                 return pw.TableRow(
                   decoration: pw.BoxDecoration(
                       color: i.isEven ? PdfColors.white : PdfColors.grey50),

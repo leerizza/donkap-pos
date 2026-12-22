@@ -52,6 +52,14 @@ class ProductModel extends Product {
   @HiveField(13)
   final List? unitsRaw;
 
+  @override
+  @HiveField(14, defaultValue: false)
+  final bool soldByWeight;
+
+  @override
+  @HiveField(15, defaultValue: false)
+  final bool quickButton;
+
   ProductModel({
     required this.id,
     required this.name,
@@ -67,6 +75,8 @@ class ProductModel extends Product {
     this.trackStockRaw,
     this.unit = '',
     this.unitsRaw,
+    this.soldByWeight = false,
+    this.quickButton = false,
   }) : super(
           id: id,
           name: name,
@@ -85,6 +95,8 @@ class ProductModel extends Product {
             for (final m in unitsRaw ?? const [])
               if (m is Map) ProductUnit.fromMap(m)
           ],
+          soldByWeight: soldByWeight,
+          quickButton: quickButton,
         );
 
   factory ProductModel.fromEntity(Product product) {
@@ -105,6 +117,8 @@ class ProductModel extends Product {
       unitsRaw: product.extraUnits.isEmpty
           ? null
           : [for (final u in product.extraUnits) u.toMap()],
+      soldByWeight: product.soldByWeight,
+      quickButton: product.quickButton,
     );
   }
 }

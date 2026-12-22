@@ -17,17 +17,22 @@ class PurchaseItemModel extends PurchaseItem {
   @override
   @HiveField(3)
   final double unitCost;
+  @override
+  @HiveField(4, defaultValue: 1)
+  final int priceBasis;
 
   const PurchaseItemModel({
     required this.productId,
     required this.productName,
     required this.quantity,
     required this.unitCost,
+    this.priceBasis = 1,
   }) : super(
           productId: productId,
           productName: productName,
           quantity: quantity,
           unitCost: unitCost,
+          priceBasis: priceBasis,
         );
 
   factory PurchaseItemModel.fromEntity(PurchaseItem i) => PurchaseItemModel(
@@ -35,6 +40,7 @@ class PurchaseItemModel extends PurchaseItem {
         productName: i.productName,
         quantity: i.quantity,
         unitCost: i.unitCost,
+        priceBasis: i.priceBasis,
       );
 }
 

@@ -63,10 +63,13 @@ class BackupData {
 /// Version history: 1 products/shop/transactions · 2 + kasbon, opname,
 /// discount, void · 3 + purchases, expenses, grosir · 4 + stock tracking,
 /// refund, kasbon cancellation · 5 + stock movement ledger, suppliers,
-/// purchase supplierId, cash sessions, expense cashSessionId. Older versions
-/// stay readable (no ledger: the opening balance is created after restore).
+/// purchase supplierId, cash sessions, expense cashSessionId · 6 + products
+/// sold by weight (soldByWeight, quickButton) and priceBasis on sale and
+/// purchase items. Older versions stay readable (no ledger: the opening
+/// balance is created after restore; missing new fields take their
+/// defaults).
 class BackupCodec {
-  static const int version = 5;
+  static const int version = 6;
 
   static Map<String, dynamic> encode(BackupData d) => {
         'version': version,
@@ -88,6 +91,8 @@ class BackupCodec {
               'unit': p.unit,
               'units': p.unitsRaw,
               'trackStock': p.trackStockRaw,
+              'soldByWeight': p.soldByWeight,
+              'quickButton': p.quickButton,
             }
         ],
         'shop': d.shop == null
@@ -124,6 +129,7 @@ class BackupCodec {
                     'total': i.total,
                     'costPrice': i.costPrice,
                     'stockDeducted': i.stockDeducted,
+                    'priceBasis': i.priceBasis,
                   }
               ],
             }
@@ -178,6 +184,7 @@ class BackupCodec {
                     'productName': i.productName,
                     'quantity': i.quantity,
                     'unitCost': i.unitCost,
+                    'priceBasis': i.priceBasis,
                   }
               ],
             }
@@ -293,6 +300,8 @@ class BackupCodec {
                 ]
               : null,
           trackStockRaw: r.boolean(m, 'trackStock', at),
+          soldByWeight: r.boolean(m, 'soldByWeight', at) ?? false,
+          quickButton: r.boolean(m, 'quickButton', at) ?? false,
         );
       }),
       shop: root['shop'] == null
@@ -323,6 +332,7 @@ class BackupCodec {
                   total: r.money(i, 'total', iat),
                   costPrice: r.money(i, 'costPrice', iat),
                   stockDeducted: r.boolean(i, 'stockDeducted', iat),
+                  priceBasis: r.priceBasis(i, iat),
                 ));
         return TransactionModel(
           id: r.id(m, at, r.transactionIds),
@@ -400,6 +410,7 @@ class BackupCodec {
                           productName: r.text(i, 'productName', iat),
                           quantity: r.integer(i, 'quantity', iat, min: 1) ?? 1,
                           unitCost: r.money(i, 'unitCost', iat),
+                          priceBasis: r.priceBasis(i, iat),
                         )),
               )),
       expenses: r.list(
@@ -594,6 +605,15 @@ class _Reader {
       return 0;
     }
     return v;
+  }
+
+  /// 1, or 1000 for a line sold by weight; missing in older backups.
+  int priceBasis(Map<String, dynamic> m, String at) {
+    final v = m['priceBasis'];
+    if (v == null) return 1;
+    if (v == 1 || v == 1000) return v as int;
+    problems.add('$at: basis harga tidak dikenal ($v).');
+    return 1;
   }
 
   bool? boolean(Map<String, dynamic> m, String key, String at) {

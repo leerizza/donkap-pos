@@ -19,7 +19,9 @@ class BillingState extends Equatable {
     this.scanAdded = 0,
   });
 
-  int get itemCount => cartItems.fold(0, (s, i) => s + i.quantity);
+  /// Pieces in the cart; a weighed line counts as one.
+  int get itemCount => cartItems.fold(
+      0, (s, i) => s + (i.product.soldByWeight ? 1 : i.quantity));
 
   double get subtotal => cartItems.fold(0, (sum, item) => sum + item.total);
 

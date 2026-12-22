@@ -218,7 +218,7 @@ class TransactionDetailPage extends StatelessWidget {
                             children: [
                               SizedBox(
                                 width: 32,
-                                child: Text('${i.quantity}×',
+                                child: Text(i.byWeight ? '' : '${i.quantity}×',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700,
                                         color: AppColors.muted)),
@@ -231,7 +231,10 @@ class TransactionDetailPage extends StatelessWidget {
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w600,
                                             color: AppColors.ink)),
-                                    Text(AppFormatters.rupiah(i.price),
+                                    Text(
+                                        i.byWeight
+                                            ? '${i.qtyText} × ${AppFormatters.rupiah(i.price)}/kg'
+                                            : AppFormatters.rupiah(i.price),
                                         style: const TextStyle(
                                             fontSize: 12,
                                             color: AppColors.muted)),
