@@ -258,9 +258,14 @@ class _MorePageState extends State<MorePage> {
             ),
           ]),
           const SizedBox(height: 28),
-          const Center(
-            child: Text('Donkap POS · v1.0.0',
-                style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          Center(
+            child: Column(children: [
+              Image.asset('assets/images/logo.png',
+                  width: 40, height: 40, semanticLabel: 'Logo Donkap POS'),
+              const SizedBox(height: 6),
+              const Text('Donkap POS · v1.0.0',
+                  style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            ]),
           ),
         ],
       ),
