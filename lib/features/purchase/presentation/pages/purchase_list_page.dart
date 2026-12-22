@@ -95,7 +95,10 @@ class _PurchaseCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(children: [
                   Expanded(
-                      child: Text('${i.quantity}× ${i.productName}',
+                      child: Text(
+                          i.byWeight
+                              ? '${i.qtyText} ${i.productName}'
+                              : '${i.quantity}× ${i.productName}',
                           style: const TextStyle(color: AppColors.body))),
                   Text(
                       i.unitCost > 0

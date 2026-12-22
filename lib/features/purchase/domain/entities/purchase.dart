@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/utils/app_formatters.dart';
+
 class PurchaseItem extends Equatable {
   final String productId;
   final String productName;
@@ -8,24 +10,36 @@ class PurchaseItem extends Equatable {
   /// Harga beli per unit.
   final double unitCost;
 
+  /// 1000 for a weight product: [quantity] in grams, [unitCost] per kg.
+  final int priceBasis;
+
   const PurchaseItem({
     required this.productId,
     required this.productName,
     required this.quantity,
     required this.unitCost,
+    this.priceBasis = 1,
   });
 
-  double get total => unitCost * quantity;
+  bool get byWeight => priceBasis > 1;
+
+  double get total => unitCost * quantity / priceBasis;
+
+  int get pieces => byWeight ? 1 : quantity;
+
+  String get qtyText => byWeight ? AppFormatters.kg(quantity) : '$quantity';
 
   PurchaseItem copyWith({int? quantity, double? unitCost}) => PurchaseItem(
         productId: productId,
         productName: productName,
         quantity: quantity ?? this.quantity,
         unitCost: unitCost ?? this.unitCost,
+        priceBasis: priceBasis,
       );
 
   @override
-  List<Object?> get props => [productId, productName, quantity, unitCost];
+  List<Object?> get props =>
+      [productId, productName, quantity, unitCost, priceBasis];
 }
 
 /// Stock bought from a supplier (barang masuk).
@@ -51,7 +65,7 @@ class Purchase extends Equatable {
   });
 
   double get total => items.fold(0.0, (s, i) => s + i.total);
-  int get itemCount => items.fold(0, (s, i) => s + i.quantity);
+  int get itemCount => items.fold(0, (s, i) => s + i.pieces);
 
   Purchase withSupplier(String id, String name) => Purchase(
         id: this.id,

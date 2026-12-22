@@ -37,11 +37,17 @@ class ReceiptService {
   /// Item lines of at most [width] characters. Usual case: qty, name,
   /// price and total on one line; amounts too wide for their 8-character
   /// columns (Rp 1 juta and up) go on a line of their own.
+  /// A weighed line ([weight] like "0,25 kg") always uses the two-line
+  /// layout: name, then weight @ price per kg and the total.
   static List<String> itemLines(
-      String name, int qty, double price, double total) {
+      String name, int qty, double price, double total,
+      {String? weight}) {
     final p = _num(price), t = _num(total);
-    final prefix = '${qty}x ';
-    if (p.length <= 8 && t.length <= 8 && prefix.length < 16) {
+    final prefix = weight == null ? '${qty}x ' : '';
+    if (weight == null &&
+        p.length <= 8 &&
+        t.length <= 8 &&
+        prefix.length < 16) {
       final room = 16 - prefix.length;
       final head = name.length <= room ? name : name.substring(0, room);
       return [
@@ -49,7 +55,7 @@ class ReceiptService {
         ..._chunks(name.substring(head.length), prefix.length),
       ];
     }
-    final at = '  @$p';
+    final at = weight == null ? '  @$p' : '  $weight @$p';
     return [
       ..._chunks(prefix + name, 0),
       if (at.length + 1 + t.length <= width)
@@ -106,7 +112,8 @@ class ReceiptService {
     line('Item            Harga   Total');
     line(_divider);
     for (final i in tx.items) {
-      itemLines(EscPos.ascii(i.productName), i.quantity, i.price, i.total)
+      itemLines(EscPos.ascii(i.productName), i.quantity, i.price, i.total,
+              weight: i.byWeight ? i.qtyText : null)
           .forEach(line);
     }
     line(_divider);
@@ -169,8 +176,14 @@ class ReceiptService {
     }
     buf.writeln(sep);
     for (final item in tx.items) {
-      buf.writeln('${item.quantity}x ${item.productName}');
-      buf.writeln('    ${fmt(item.price)} = ${fmt(item.total)}');
+      if (item.byWeight) {
+        buf.writeln(item.productName);
+        buf.writeln(
+            '    ${item.qtyText} × ${fmt(item.price)}/kg = ${fmt(item.total)}');
+      } else {
+        buf.writeln('${item.quantity}x ${item.productName}');
+        buf.writeln('    ${fmt(item.price)} = ${fmt(item.total)}');
+      }
     }
     buf.writeln(sep);
     if (tx.discountAmount > 0) {

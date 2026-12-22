@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -13,6 +12,7 @@ import '../../../stock_opname/domain/entities/stock_adjustment.dart';
 import '../../../stock_opname/presentation/bloc/stock_adjustment_bloc.dart';
 import '../../domain/entities/product.dart';
 import '../bloc/product_bloc.dart';
+import '../widgets/qty_input.dart';
 
 class ProductListPage extends StatefulWidget {
   const ProductListPage({super.key});
@@ -97,7 +97,7 @@ class _ProductListPageState extends State<ProductListPage> {
                       fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               Text(
-                  '${AppFormatters.rupiah(p.price)} · ${p.trackStock ? 'Stok ${p.stock}' : 'Stok tidak dihitung'}'
+                  '${AppFormatters.rupiah(p.price)}${p.soldByWeight ? '/kg' : ''} · ${p.trackStock ? 'Stok ${p.qtyText(p.stock)}' : 'Stok tidak dihitung'}'
                   '${p.barcode.isNotEmpty ? ' · ${p.barcode}' : ''}',
                   style: const TextStyle(color: AppColors.muted)),
               const SizedBox(height: 16),
@@ -152,7 +152,7 @@ class _ProductListPageState extends State<ProductListPage> {
     final amount = await showDialog<int>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
-        final add = int.tryParse(ctrl.text) ?? 0;
+        final add = p.parseQty(ctrl.text) ?? 0;
         return AlertDialog(
           title: const Text('Tambah stok'),
           content: Column(
@@ -166,14 +166,14 @@ class _ProductListPageState extends State<ProductListPage> {
               TextField(
                 controller: ctrl,
                 autofocus: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                    labelText: 'Jumlah masuk', suffixText: 'pcs'),
+                keyboardType: qtyKeyboard(p),
+                inputFormatters: qtyFormatters(p),
+                decoration: InputDecoration(
+                    labelText: 'Jumlah masuk', suffixText: p.unitLabel),
                 onChanged: (_) => setLocal(() {}),
               ),
               const SizedBox(height: 12),
-              Text('Stok: ${p.stock} → ${p.stock + add}',
+              Text('Stok: ${p.qtyText(p.stock)} → ${p.qtyText(p.stock + add)}',
                   style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       color: AppColors.primaryDark)),
@@ -429,8 +429,8 @@ class _ProductCard extends StatelessWidget {
         : p.stock <= 0
             ? ('Habis', AppColors.danger)
             : p.isLowStock
-                ? ('Sisa ${p.stock}', AppColors.warning)
-                : ('Stok ${p.stock}', AppColors.body);
+                ? ('Sisa ${p.qtyText(p.stock)}', AppColors.warning)
+                : ('Stok ${p.qtyText(p.stock)}', AppColors.body);
     final details = [
       if (p.category.isNotEmpty) p.category,
       if (p.barcode.isNotEmpty) p.barcode,
@@ -455,7 +455,10 @@ class _ProductCard extends StatelessWidget {
                           fontSize: 15, fontWeight: FontWeight.w600)),
                 ),
                 const SizedBox(width: 8),
-                Text(AppFormatters.rupiah(p.price),
+                Text(
+                    p.soldByWeight
+                        ? '${AppFormatters.rupiah(p.price)}/kg'
+                        : AppFormatters.rupiah(p.price),
                     style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,

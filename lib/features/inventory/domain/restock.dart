@@ -1,4 +1,3 @@
-import '../../../core/utils/app_constants.dart';
 import '../../product/domain/entities/product.dart';
 import '../../transaction/domain/entities/transaction.dart';
 
@@ -72,6 +71,10 @@ class RestockAdvice {
         if (suggested > 0 && p.hasPack) {
           suggested = (suggested / p.packSize).ceil() * p.packSize;
         }
+        if (suggested > 0 && p.soldByWeight) {
+          suggested =
+              (suggested / Product.gramsPerKg).ceil() * Product.gramsPerKg;
+        }
       }
       return RestockLine(
           product: p,
@@ -86,22 +89,26 @@ class RestockAdvice {
       final p = l.product;
       if (!p.trackStock) return false;
       return p.stock <= 0 ||
-          p.stock <= AppConstants.lowStockThreshold ||
+          p.isLowStock ||
           (l.daysLeft != null && l.daysLeft! < warnDays);
     }).toList()
       ..sort((a, b) {
         final sa = a.daysLeft ?? double.infinity;
         final sb = b.daysLeft ?? double.infinity;
-        final c = a.product.stock.compareTo(b.product.stock);
-        return sa != sb ? sa.compareTo(sb) : c;
+        final c = a.product.stock / a.product.priceBasis -
+            b.product.stock / b.product.priceBasis;
+        return sa != sb ? sa.compareTo(sb) : c.sign.toInt();
       });
+    // Kilos and pieces compared as numbers: 3 kg ranks like 3 pcs.
+    double soldScaled(RestockLine l) => l.sold / l.product.priceBasis;
+    double stock(RestockLine l) => l.product.stock / l.product.priceBasis;
     final best = lines.where((l) => l.sold > 0).toList()
-      ..sort((a, b) => b.sold.compareTo(a.sold));
+      ..sort((a, b) => soldScaled(b).compareTo(soldScaled(a)));
     final slow = lines
         .where(
             (l) => l.product.trackStock && l.product.stock > 0 && l.sold == 0)
         .toList()
-      ..sort((a, b) => b.product.stock.compareTo(a.product.stock));
+      ..sort((a, b) => stock(b).compareTo(stock(a)));
     return RestockAdvice(toBuy, best.take(10).toList(), slow);
   }
 }

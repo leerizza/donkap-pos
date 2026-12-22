@@ -173,7 +173,6 @@ class ImportPlan {
       if (name.isEmpty) errors.add('Nama Barang kosong');
       final price = money(ImportColumns.price);
       final cost = money(ImportColumns.cost);
-      final stock = count(ImportColumns.stock);
       final wsPrice = money(ImportColumns.wsPrice);
       final wsMin = count(ImportColumns.wsMin);
 
@@ -197,6 +196,19 @@ class ImportPlan {
         }
       } else if (name.isNotEmpty) {
         match = existing.where((p) => _key(p.name) == _key(name)).firstOrNull;
+      }
+
+      // An existing weight product keeps its stock in grams: the sheet gives kg.
+      final int? stock;
+      if (match != null && match.soldByWeight) {
+        final v = cell(ImportColumns.stock);
+        final kg = v.isEmpty ? null : parseNumber(v);
+        if (v.isNotEmpty && (kg == null || kg < 0)) {
+          errors.add('${ImportColumns.stock} "$v" harus berat dalam kg ≥ 0');
+        }
+        stock = kg == null || kg < 0 ? null : (kg * Product.gramsPerKg).round();
+      } else {
+        stock = count(ImportColumns.stock);
       }
 
       if (match == null && price == null && cell(ImportColumns.price).isEmpty) {

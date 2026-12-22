@@ -18,16 +18,26 @@ class _Line {
   final TextEditingController qty;
   final TextEditingController cost;
 
-  _Line(this.product, {int quantity = 1})
-      : qty = TextEditingController(text: '$quantity'),
+  /// [quantity] in base units; defaults to 1 pcs or 1 kg.
+  _Line(this.product, {int? quantity})
+      : qty = TextEditingController(
+            text: _qtyText(product, quantity ?? product.priceBasis)),
         cost = TextEditingController(
             text: product.costPrice > 0
                 ? AppFormatters.number(product.costPrice)
                 : '');
 
-  int get quantity => int.tryParse(qty.text) ?? 0;
+  static String _qtyText(Product p, int q) =>
+      p.soldByWeight ? AppFormatters.kgNumber(q) : '$q';
+
+  /// Base units: grams for a weight product (typed in kg).
+  int get quantity => product.soldByWeight
+      ? AppFormatters.parseKg(qty.text) ?? 0
+      : int.tryParse(qty.text) ?? 0;
   double get unitCost => AppFormatters.parseMoney(cost.text);
-  double get total => quantity * unitCost;
+  double get total => unitCost * quantity / product.priceBasis;
+
+  void add(int baseUnits) => qty.text = _qtyText(product, quantity + baseUnits);
 
   void dispose() {
     qty.dispose();
@@ -64,11 +74,11 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
 
   double get _total => _lines.fold(0.0, (s, l) => s + l.total);
 
-  void _addProduct(Product p, {int quantity = 1}) {
+  void _addProduct(Product p, {int? quantity}) {
     final existing = _lines.where((l) => l.product.id == p.id).firstOrNull;
     setState(() {
       if (existing != null) {
-        existing.qty.text = '${existing.quantity + quantity}';
+        existing.add(quantity ?? p.priceBasis);
       } else {
         _lines.add(_Line(p, quantity: quantity));
       }
@@ -95,7 +105,8 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
       showAppSnack(context, 'Barcode $code belum terdaftar di produk',
           tone: Tone.warning);
     } else {
-      _addProduct(p, quantity: p.quantityForBarcode(code) ?? 1);
+      _addProduct(p,
+          quantity: p.soldByWeight ? null : p.quantityForBarcode(code));
     }
   }
 
@@ -118,6 +129,7 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
                 productName: l.product.name,
                 quantity: l.quantity,
                 unitCost: l.unitCost,
+                priceBasis: l.product.priceBasis,
               ),
           ],
         )));
@@ -129,7 +141,8 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
     } else if (state.savedId == _purchaseId) {
       context.read<ProductBloc>().add(LoadProducts());
       context.read<SupplierBloc>().add(LoadSuppliers());
-      final units = _lines.fold(0, (s, l) => s + l.quantity);
+      final units = _lines.fold(
+          0, (s, l) => s + (l.product.soldByWeight ? 1 : l.quantity));
       showAppSnack(context, 'Stok $units barang ditambahkan',
           tone: Tone.success);
       context.pop();
@@ -273,8 +286,8 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
                           fontSize: 15, fontWeight: FontWeight.w700)),
                   Text(
                       p.trackStock
-                          ? 'Stok ${p.stock} → ${p.stock + l.quantity}'
-                          : 'Stok mulai dihitung: ${l.quantity}',
+                          ? 'Stok ${p.qtyText(p.stock)} → ${p.qtyText(p.stock + l.quantity)}'
+                          : 'Stok mulai dihitung: ${p.qtyText(l.quantity)}',
                       style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -301,10 +314,17 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
                   flex: 2,
                   child: TextField(
                     controller: l.qty,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(
-                        labelText: 'Jumlah', suffixText: 'pcs'),
+                    keyboardType: p.soldByWeight
+                        ? const TextInputType.numberWithOptions(decimal: true)
+                        : TextInputType.number,
+                    inputFormatters: [
+                      p.soldByWeight
+                          ? FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9.,/]'))
+                          : FilteringTextInputFormatter.digitsOnly
+                    ],
+                    decoration: InputDecoration(
+                        labelText: 'Jumlah', suffixText: p.unitLabel),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
@@ -315,8 +335,9 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
                     controller: l.cost,
                     keyboardType: TextInputType.number,
                     inputFormatters: [ThousandsInputFormatter()],
-                    decoration: const InputDecoration(
-                        labelText: 'Harga beli/pcs', prefixText: 'Rp '),
+                    decoration: InputDecoration(
+                        labelText: 'Harga beli/${p.unitLabel}',
+                        prefixText: 'Rp '),
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
@@ -333,8 +354,7 @@ class _PurchaseFormPageState extends State<PurchaseFormPage> {
                     for (final u in p.units)
                       ActionChip(
                         label: Text('+1 ${u.name} (${u.size})'),
-                        onPressed: () => setState(
-                            () => l.qty.text = '${l.quantity + u.size}'),
+                        onPressed: () => setState(() => l.add(u.size)),
                       ),
                   ]),
                 ),

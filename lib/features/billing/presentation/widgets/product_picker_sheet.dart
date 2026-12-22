@@ -7,6 +7,7 @@ import '../../../../core/widgets/app_widgets.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../bloc/billing_bloc.dart';
+import 'cart_actions.dart';
 
 /// Search & tap-to-add list for items without a barcode. Stays open so the
 /// cashier can add several products in a row.
@@ -36,8 +37,8 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
     final match = products.where((p) => p.barcode == code).firstOrNull ??
         products.where((p) => p.quantityForBarcode(code) != null).firstOrNull;
     if (match == null) return;
-    context.read<BillingBloc>().add(AddProductToCartEvent(match,
-        quantity: match.quantityForBarcode(code) ?? 1));
+    addProductToCart(context, match,
+        quantity: match.quantityForBarcode(code) ?? 1);
     _search.clear();
     setState(() => _query = '');
   }
@@ -170,7 +171,7 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
     final outOfStock = p.isOutOfStock;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.md),
-      onTap: () => context.read<BillingBloc>().add(AddProductToCartEvent(p)),
+      onTap: () => addProductToCart(context, p),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: Row(
@@ -184,7 +185,10 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
                           fontSize: 14.5, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 3),
                   Row(children: [
-                    Text(AppFormatters.rupiah(p.price),
+                    Text(
+                        p.soldByWeight
+                            ? '${AppFormatters.rupiah(p.price)}/kg'
+                            : AppFormatters.rupiah(p.price),
                         style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -195,7 +199,7 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
                             ? 'Stok tidak dihitung'
                             : outOfStock
                                 ? 'Stok habis'
-                                : 'Stok ${p.stock}',
+                                : 'Stok ${p.qtyText(p.stock)}',
                         style: TextStyle(
                             fontSize: 12,
                             color: outOfStock
@@ -235,7 +239,7 @@ class _ProductPickerSheetState extends State<ProductPickerSheet> {
                         color: AppColors.primary,
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
-                      child: Text('$inCart',
+                      child: Text(p.qtyText(inCart),
                           style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w800)),

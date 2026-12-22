@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
@@ -8,6 +7,7 @@ import '../../../../core/utils/app_formatters.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../product/domain/entities/product.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
+import '../../../product/presentation/widgets/qty_input.dart';
 import '../../domain/entities/stock_adjustment.dart';
 import '../bloc/stock_adjustment_bloc.dart';
 
@@ -42,13 +42,24 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
   String _query = '';
   String? _pendingId;
 
+  Product? _productOf(String id) => context
+      .read<ProductBloc>()
+      .state
+      .products
+      .where((p) => p.id == id)
+      .firstOrNull;
+
   void _onAdjustmentState(BuildContext context, StockAdjustmentState state) {
     if (state.operationId != _pendingId) return;
     if (state.status == StockAdjustmentStatus.success) {
       _pendingId = null;
       context.read<ProductBloc>().add(LoadProducts());
       final a = state.last!;
-      showAppSnack(context, 'Stok ${a.productName} jadi ${a.newStock}',
+      final p = _productOf(a.productId);
+      showAppSnack(
+          context,
+          'Stok ${a.productName} jadi '
+          '${p?.qtyWithUnit(a.newStock) ?? a.newStock}',
           tone: Tone.success);
     } else if (state.status == StockAdjustmentStatus.error) {
       _pendingId = null;
@@ -64,7 +75,9 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
   }
 
   Future<void> _adjust(Product product) async {
-    final ctrl = TextEditingController(text: '${product.stock}');
+    final ctrl = TextEditingController(text: product.qtyInput(product.stock));
+    // Weight products are counted in kg; the buttons step 100 g.
+    final step = product.soldByWeight ? 100 : 1;
     final note = TextEditingController();
     var reason = StockAdjustmentReason.correction;
 
@@ -73,10 +86,10 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
-        final counted = int.tryParse(ctrl.text) ?? product.stock;
+        final counted = product.parseQty(ctrl.text) ?? product.stock;
         final delta = counted - product.stock;
         void setCount(int v) {
-          ctrl.text = '${v.clamp(0, 1 << 31)}';
+          ctrl.text = product.qtyInput(v < 0 ? 0 : v);
           setLocal(() {});
         }
 
@@ -95,35 +108,38 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
                 const SizedBox(height: 2),
                 Text(
                     product.trackStock
-                        ? 'Stok di aplikasi: ${product.stock} pcs'
+                        ? 'Stok di aplikasi: ${product.qtyWithUnit(product.stock)}'
                         : 'Stok belum dihitung. Hasil hitung jadi saldo awal.',
                     style: const TextStyle(color: AppColors.muted)),
                 const SizedBox(height: 18),
                 const FieldLabel('Stok fisik hasil hitung'),
                 Row(children: [
-                  _RoundBtn(Icons.remove_rounded, () => setCount(counted - 1)),
+                  _RoundBtn(
+                      Icons.remove_rounded, () => setCount(counted - step)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: ctrl,
                       autofocus: true,
                       textAlign: TextAlign.center,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      keyboardType: qtyKeyboard(product),
+                      inputFormatters: qtyFormatters(product),
+                      decoration: InputDecoration(
+                          suffixText: product.soldByWeight ? 'kg' : null),
                       style: const TextStyle(
                           fontSize: 24, fontWeight: FontWeight.w800),
                       onChanged: (_) => setLocal(() {}),
                     ),
                   ),
                   const SizedBox(width: 10),
-                  _RoundBtn(Icons.add_rounded, () => setCount(counted + 1)),
+                  _RoundBtn(Icons.add_rounded, () => setCount(counted + step)),
                 ]),
                 const SizedBox(height: 10),
                 Center(
                   child: StatusBadge(
                     delta == 0
                         ? 'Tidak ada selisih'
-                        : 'Selisih ${delta > 0 ? '+' : ''}$delta pcs',
+                        : 'Selisih ${delta > 0 ? '+' : '−'}${product.qtyWithUnit(delta.abs())}',
                     tone: delta == 0
                         ? Tone.neutral
                         : delta > 0
@@ -173,7 +189,7 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
           operationId: id,
           productId: product.id,
           setCount: true,
-          quantity: int.tryParse(ctrl.text) ?? product.stock,
+          quantity: product.parseQty(ctrl.text) ?? product.stock,
           reason: reason,
           note: note.text.trim(),
           at: DateTime.now(),
@@ -255,7 +271,7 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
                           ),
                           Text(
                               p.trackStock
-                                  ? '${p.stock} pcs'
+                                  ? p.qtyWithUnit(p.stock)
                                   : 'Tidak dihitung',
                               style: const TextStyle(
                                   fontWeight: FontWeight.w700,
@@ -296,6 +312,8 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
           itemBuilder: (context, i) {
             final a = state.adjustments[i];
             final up = a.delta > 0;
+            final p = _productOf(a.productId);
+            String q(int v) => p?.qtyText(v) ?? '$v';
             return AppCard(
               padding: const EdgeInsets.all(14),
               child: Row(children: [
@@ -327,12 +345,12 @@ class _StockOpnamePageState extends State<StockOpnamePage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('${up ? '+' : ''}${a.delta}',
+                    Text('${up ? '+' : '−'}${q(a.delta.abs())}',
                         style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
                             color: up ? AppColors.success : AppColors.danger)),
-                    Text('${a.previousStock} → ${a.newStock}',
+                    Text('${q(a.previousStock)} → ${q(a.newStock)}',
                         style: const TextStyle(
                             fontSize: 11.5, color: AppColors.muted)),
                   ],

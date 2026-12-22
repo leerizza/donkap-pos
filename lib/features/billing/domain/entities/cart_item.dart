@@ -13,8 +13,12 @@ class CartItem extends Equatable {
   double get total => product.lineTotal(quantity);
 
   /// Average per base unit, for display; [total] is the exact figure.
-  double get unitPrice => quantity == 0 ? product.price : total / quantity;
-  bool get isWholesale => total < product.price * quantity;
+  /// Weight products: the price per kg.
+  double get unitPrice => product.soldByWeight || quantity == 0
+      ? product.price
+      : total / quantity;
+  bool get isWholesale =>
+      !product.soldByWeight && total < product.price * quantity;
 
   CartItem copyWith({
     Product? product,

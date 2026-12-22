@@ -94,6 +94,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 quantity: c.quantity,
                 unitPrice: c.unitPrice,
                 lineTotal: c.total,
+                priceBasis: c.product.priceBasis,
               ),
           ],
           discountAmount: billing.discountAmount,
@@ -275,7 +276,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             children: [
                               SizedBox(
                                 width: 32,
-                                child: Text('${c.quantity}×',
+                                child: Text(
+                                    c.product.soldByWeight
+                                        ? ''
+                                        : '${c.quantity}×',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700,
                                         color: AppColors.muted)),
@@ -290,7 +294,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                             fontWeight: FontWeight.w600,
                                             color: AppColors.ink)),
                                     Text(
-                                        '${AppFormatters.rupiah(c.unitPrice)}${c.isWholesale ? ' · harga grosir' : ''}',
+                                        c.product.soldByWeight
+                                            ? '${c.product.qtyText(c.quantity)} × ${AppFormatters.rupiah(c.unitPrice)}/kg'
+                                            : '${AppFormatters.rupiah(c.unitPrice)}${c.isWholesale ? ' · harga grosir' : ''}',
                                         style: TextStyle(
                                             fontSize: 12,
                                             color: c.isWholesale

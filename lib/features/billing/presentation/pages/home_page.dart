@@ -16,7 +16,10 @@ import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../transaction/presentation/bloc/transaction_bloc.dart';
 import '../../domain/entities/cart_item.dart';
 import '../bloc/billing_bloc.dart';
+import '../../../product/domain/entities/product.dart';
 import '../widgets/barcode_formats.dart';
+import '../widgets/cart_actions.dart';
+import '../widgets/weight_sheet.dart';
 import '../widgets/product_picker_sheet.dart';
 
 class HomePage extends StatefulWidget {
@@ -115,6 +118,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// The camera keeps seeing the same code for a while; ignore repeats briefly.
   void _onCode(String code, {bool dedupe = true}) {
+    if (_weighing) return;
     final now = DateTime.now();
     final last = _lastScan[code];
     if (dedupe && last != null && now.difference(last).inMilliseconds < 1800) {
@@ -125,7 +129,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Vibration.hasVibrator().then((has) {
       if (has == true) Vibration.vibrate(duration: 60);
     });
+    final weighed = context
+        .read<ProductBloc>()
+        .state
+        .products
+        .where((p) => p.soldByWeight && p.barcode == code)
+        .firstOrNull;
+    if (weighed != null) {
+      _weigh(weighed);
+      return;
+    }
     context.read<BillingBloc>().add(ScanBarcodeEvent(code));
+  }
+
+  /// Scanning is ignored while the weight sheet is open.
+  bool _weighing = false;
+
+  Future<void> _weigh(Product p) async {
+    _weighing = true;
+    await addProductToCart(context, p, fromScan: true);
+    _weighing = false;
   }
 
   bool _onHardwareKey(KeyEvent event) {
@@ -174,6 +197,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _editQty(CartItem item) async {
+    if (item.product.soldByWeight) {
+      final grams =
+          await showWeightSheet(context, item.product, current: item.quantity);
+      if (grams != null && mounted) {
+        context
+            .read<BillingBloc>()
+            .add(UpdateQuantityEvent(item.product.id, grams));
+      }
+      return;
+    }
     final controller = TextEditingController(text: '${item.quantity}');
     final qty = await showDialog<int>(
       context: context,
@@ -276,6 +309,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   SliverToBoxAdapter(child: _buildBanner()),
                   if (_cameraOn) SliverToBoxAdapter(child: _buildCamera()),
                   SliverToBoxAdapter(child: _buildSearchRow()),
+                  SliverToBoxAdapter(child: _buildQuickButtons()),
                   SliverToBoxAdapter(child: _buildCartHeader(billing)),
                   if (billing.cartItems.isEmpty)
                     SliverFillRemaining(
@@ -490,6 +524,78 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  /// Products marked "tombol cepat": loose goods without a barcode.
+  Widget _buildQuickButtons() {
+    return BlocBuilder<ProductBloc, ProductState>(
+      buildWhen: (a, b) => a.products != b.products,
+      builder: (context, state) {
+        final quick = state.products.where((p) => p.quickButton).toList()
+          ..sort(
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        if (quick.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [for (final p in quick) _quickButton(p)],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _quickButton(Product p) {
+    final out = p.isOutOfStock;
+    return Material(
+      color: out ? AppColors.background : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () => addProductToCart(context, p),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 96),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (p.soldByWeight) ...[
+                    const Icon(Icons.scale_rounded,
+                        size: 15, color: AppColors.primaryDark),
+                    const SizedBox(width: 4),
+                  ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: Text(p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+                Text(
+                    out
+                        ? 'Stok habis'
+                        : p.soldByWeight
+                            ? '${AppFormatters.rupiah(p.price)}/kg'
+                            : AppFormatters.rupiah(p.price),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: out ? AppColors.danger : AppColors.muted)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSearchRow() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -658,14 +764,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           color: AppColors.ink)),
                 ),
                 const SizedBox(height: 4),
-                QtyStepper(
-                  value: item.quantity,
-                  onMinus: () =>
-                      bloc.add(UpdateQuantityEvent(p.id, item.quantity - 1)),
-                  onPlus: () =>
-                      bloc.add(UpdateQuantityEvent(p.id, item.quantity + 1)),
-                  onTapValue: () => _editQty(item),
-                ),
+                if (p.soldByWeight)
+                  OutlinedButton.icon(
+                    onPressed: () => _editQty(item),
+                    style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 12)),
+                    icon: const Icon(Icons.scale_rounded, size: 18),
+                    label: Text(p.qtyText(item.quantity)),
+                  )
+                else
+                  QtyStepper(
+                    value: item.quantity,
+                    onMinus: () =>
+                        bloc.add(UpdateQuantityEvent(p.id, item.quantity - 1)),
+                    onPlus: () =>
+                        bloc.add(UpdateQuantityEvent(p.id, item.quantity + 1)),
+                    onTapValue: () => _editQty(item),
+                  ),
               ],
             ),
           ],

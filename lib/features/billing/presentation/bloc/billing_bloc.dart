@@ -34,6 +34,14 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
         emit(state.copyWith(clearError: true));
       },
       (product) {
+        // The Kasir page asks the weight before it gets here; a weight
+        // product must never go in as 1 gram.
+        if (product.soldByWeight) {
+          emit(state.copyWith(
+              error: '${product.name} dijual per kg: pilih beratnya.'));
+          emit(state.copyWith(clearError: true));
+          return;
+        }
         add(AddProductToCartEvent(product,
             quantity: product.quantityForBarcode(event.barcode) ?? 1,
             fromScan: true));
@@ -118,7 +126,8 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
     final removed = <String>[];
     for (final item in state.cartItems) {
       final fresh = byId[item.product.id];
-      if (fresh == null) {
+      // Pieces would turn into grams (or back): take the line out.
+      if (fresh == null || fresh.soldByWeight != item.product.soldByWeight) {
         removed.add(item.product.name);
       } else {
         kept.add(item.copyWith(product: fresh));
@@ -131,8 +140,8 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
       return;
     }
     emit(cleanState.copyWith(
-        error: '${removed.join(', ')} dihapus dari keranjang karena '
-            'produknya sudah dihapus.'));
+        error: '${removed.join(', ')} dikeluarkan dari keranjang karena '
+            'produknya dihapus atau cara jualnya diubah.'));
     emit(state.copyWith(clearError: true));
   }
 

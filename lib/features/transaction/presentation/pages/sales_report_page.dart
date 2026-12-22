@@ -549,11 +549,17 @@ class _TopProducts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Ranked by pieces (a weighed line counts once); weight products show
+    // the kilos sold.
     final qty = <String, int>{};
+    final grams = <String, int>{};
     final revenue = <String, double>{};
     for (final t in sales) {
       for (final i in t.items) {
-        qty[i.productName] = (qty[i.productName] ?? 0) + i.quantity;
+        qty[i.productName] = (qty[i.productName] ?? 0) + i.pieces;
+        if (i.byWeight) {
+          grams[i.productName] = (grams[i.productName] ?? 0) + i.quantity;
+        }
         revenue[i.productName] = (revenue[i.productName] ?? 0) + i.total;
       }
     }
@@ -588,7 +594,10 @@ class _TopProducts extends StatelessWidget {
                             fontWeight: FontWeight.w600, color: AppColors.ink)),
                   ),
                   const SizedBox(width: 8),
-                  Text('${e.value} pcs',
+                  Text(
+                      grams.containsKey(e.key)
+                          ? AppFormatters.kg(grams[e.key]!)
+                          : '${e.value} pcs',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700, color: AppColors.ink)),
                   const SizedBox(width: 10),

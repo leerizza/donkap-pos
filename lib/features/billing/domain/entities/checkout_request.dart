@@ -12,19 +12,23 @@ class CheckoutLine extends Equatable {
   /// unitPrice × quantity.
   final double? lineTotal;
 
+  /// 1000 when [quantity] is grams and [unitPrice] is per kg.
+  final int priceBasis;
+
   const CheckoutLine({
     required this.productId,
     required this.productName,
     required this.quantity,
     required this.unitPrice,
     this.lineTotal,
+    this.priceBasis = 1,
   });
 
-  double get total => lineTotal ?? unitPrice * quantity;
+  double get total => lineTotal ?? unitPrice * quantity / priceBasis;
 
   @override
   List<Object?> get props =>
-      [productId, productName, quantity, unitPrice, lineTotal];
+      [productId, productName, quantity, unitPrice, lineTotal, priceBasis];
 }
 
 /// Everything needed to record one sale. [operationId] is created once per

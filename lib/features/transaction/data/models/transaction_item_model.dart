@@ -26,6 +26,9 @@ class TransactionItemModel extends TransactionItem {
   @override
   @HiveField(6)
   final bool? stockDeducted;
+  @override
+  @HiveField(7, defaultValue: 1)
+  final int priceBasis;
 
   const TransactionItemModel({
     required this.productId,
@@ -35,6 +38,7 @@ class TransactionItemModel extends TransactionItem {
     required this.total,
     this.costPrice = 0,
     this.stockDeducted,
+    this.priceBasis = 1,
   }) : super(
           productId: productId,
           productName: productName,
@@ -43,6 +47,7 @@ class TransactionItemModel extends TransactionItem {
           total: total,
           costPrice: costPrice,
           stockDeducted: stockDeducted,
+          priceBasis: priceBasis,
         );
 
   factory TransactionItemModel.fromEntity(TransactionItem item) {
@@ -54,6 +59,7 @@ class TransactionItemModel extends TransactionItem {
       total: item.total,
       costPrice: item.costPrice,
       stockDeducted: item.stockDeducted,
+      priceBasis: item.priceBasis,
     );
   }
 }

@@ -62,6 +62,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             return Left(
                 ValidationFailure('$name sudah dihapus dari daftar produk.'));
           }
+          if (purchase.items.any(
+              (i) => i.productId == p.id && i.priceBasis != p.priceBasis)) {
+            return Left(ValidationFailure(
+                'Cara jual ${p.name} baru diubah. Hapus dari daftar lalu tambahkan lagi.'));
+          }
           // Buying stock for an untracked product starts tracking it from 0;
           // the purchase form tells the user before saving.
           final before = p.trackStock ? p.stock : 0;

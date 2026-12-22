@@ -249,7 +249,7 @@ class _ProductImportPageState extends State<ProductImportPage> {
                   r.action == ImportAction.create ? 'Baru' : 'Diperbarui',
                   AppFormatters.rupiah(r.result!.price),
                   r.result!.trackStock
-                      ? 'stok ${r.result!.stock}'
+                      ? 'stok ${r.result!.qtyWithUnit(r.result!.stock)}'
                       : 'stok tidak dihitung',
                 ].join(' · ')),
               ),

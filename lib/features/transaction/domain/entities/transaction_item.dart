@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/utils/app_formatters.dart';
+
 class TransactionItem extends Equatable {
   final String productId;
   final String productName;
@@ -14,6 +16,10 @@ class TransactionItem extends Equatable {
   /// stock tracking existed (they deducted with a floor of 0).
   final bool? stockDeducted;
 
+  /// Base units [price] and [costPrice] are for: 1000 when the product was
+  /// sold by weight ([quantity] in grams, prices per kg), otherwise 1.
+  final int priceBasis;
+
   const TransactionItem({
     required this.productId,
     required this.productName,
@@ -22,9 +28,18 @@ class TransactionItem extends Equatable {
     required this.total,
     this.costPrice = 0,
     this.stockDeducted,
+    this.priceBasis = 1,
   });
 
-  double get totalCost => costPrice * quantity;
+  bool get byWeight => priceBasis > 1;
+
+  double get totalCost => costPrice * quantity / priceBasis;
+
+  /// Counted as one item per weighed line in "barang terjual".
+  int get pieces => byWeight ? 1 : quantity;
+
+  /// "0,25 kg" or "3".
+  String get qtyText => byWeight ? AppFormatters.kg(quantity) : '$quantity';
 
   @override
   List<Object?> get props => [
@@ -34,6 +49,7 @@ class TransactionItem extends Equatable {
         quantity,
         total,
         costPrice,
-        stockDeducted
+        stockDeducted,
+        priceBasis,
       ];
 }

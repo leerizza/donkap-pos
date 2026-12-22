@@ -31,7 +31,7 @@ class StockHistoryPage extends StatelessWidget {
                         fontSize: 16, fontWeight: FontWeight.w700)),
                 Text(
                     product.trackStock
-                        ? 'Stok sekarang ${product.stock} pcs'
+                        ? 'Stok sekarang ${product.qtyWithUnit(product.stock)}'
                         : 'Stok tidak dihitung',
                     style: const TextStyle(color: AppColors.muted)),
               ],
@@ -53,7 +53,7 @@ class StockHistoryPage extends StatelessWidget {
               child: Column(children: [
                 for (final (i, m) in movements.indexed) ...[
                   if (i > 0) const Divider(indent: 16),
-                  _MovementRow(m),
+                  _MovementRow(m, product),
                 ],
               ]),
             ),
@@ -65,15 +65,16 @@ class StockHistoryPage extends StatelessWidget {
 
 class _MovementRow extends StatelessWidget {
   final StockMovement m;
+  final Product product;
 
-  const _MovementRow(this.m);
+  const _MovementRow(this.m, this.product);
 
   @override
   Widget build(BuildContext context) {
     final up = m.delta > 0;
     final deltaText = m.type == StockMovementType.opening
-        ? '${m.resultingStock}'
-        : '${up ? '+' : ''}${m.delta}';
+        ? product.qtyText(m.resultingStock)
+        : '${up ? '+' : '−'}${product.qtyText(m.delta.abs())}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: Row(
@@ -108,7 +109,9 @@ class _MovementRow extends StatelessWidget {
                           : up
                               ? AppColors.success
                               : AppColors.danger)),
-              Text('${m.previousStock} → ${m.resultingStock}',
+              Text(
+                  '${product.qtyText(m.previousStock)} → '
+                  '${product.qtyText(m.resultingStock)}',
                   style:
                       const TextStyle(fontSize: 11.5, color: AppColors.muted)),
             ],
